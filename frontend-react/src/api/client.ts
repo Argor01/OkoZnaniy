@@ -64,6 +64,7 @@ const performTokenRefresh = (): Promise<void> => {
 
 // --- Request interceptor ---
 apiClient.interceptors.request.use((config) => {
+  config.headers.set('X-User-Active', document.visibilityState === 'visible' ? '1' : '0');
   // Auto-remove Content-Type for FormData (let browser set boundary)
   if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
     if (config.headers) {

@@ -12,6 +12,8 @@ export interface User {
   frozen_balance: string;
   date_joined: string;
   last_login?: string;
+  last_seen?: string | null;
+  is_online?: boolean;
   specializations: any[];
   avatar?: string;
   bio?: string;

@@ -1,3 +1,4 @@
+import { LastSeen } from '@/components/LastSeen';
 import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -122,6 +123,7 @@ const ExpertProfile: React.FC = () => {
                 {expert.is_verified && <CheckCircleOutlined className={styles.verifiedIcon} />}
               </Title>
               <Text type="secondary">{getDisplayUsername(expert)}</Text>
+              <div><LastSeen user={expert} /></div>
             </div>
           </div>
         </div>

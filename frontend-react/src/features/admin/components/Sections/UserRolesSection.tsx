@@ -1,3 +1,4 @@
+import { LastSeen } from '@/components/LastSeen';
 import React, { useState } from 'react';
 import { 
   Card, 
@@ -266,12 +267,10 @@ export const UserRolesSection: React.FC<UserRolesSectionProps> = ({
       render: (date: string) => dayjs(date).format('DD.MM.YYYY'),
     },
     {
-      title: 'Последний вход',
-      dataIndex: 'last_login',
-      key: 'last_login',
-      width: 120,
-      render: (date?: string) => 
-        date ? dayjs(date).format('DD.MM.YYYY') : 'Никогда',
+      title: 'Был(а) в сети',
+      key: 'last_seen',
+      width: 190,
+      render: (record: AdminUser) => <LastSeen user={record} compact />,
     },
     {
       title: 'Действия',

@@ -150,7 +150,7 @@ class UserSerializer(serializers.ModelSerializer):
             'total_referrals', 'active_referrals', 'total_earnings',
             'city', 'email_verified', 'is_active', 'is_blocked',
             'application_approved', 'has_submitted_application',
-            'date_joined', 'last_login', 'blocked_at', 'block_reason',
+            'date_joined', 'last_login', 'last_seen', 'is_online', 'blocked_at', 'block_reason',
             'unblock_date', 'contact_violations_count'
         ]
         read_only_fields = [
@@ -158,7 +158,7 @@ class UserSerializer(serializers.ModelSerializer):
             'referral_code', 'total_referrals', 'active_referrals',
             'total_earnings', 'email_verified', 'is_blocked',
             'application_approved', 'has_submitted_application',
-            'date_joined', 'last_login', 'blocked_at', 'block_reason',
+            'date_joined', 'last_login', 'last_seen', 'is_online', 'blocked_at', 'block_reason',
             'unblock_date', 'contact_violations_count'
         ]
 
@@ -372,8 +372,9 @@ class PublicUserProfileSerializer(serializers.ModelSerializer):
             'id', 'username', 'display_username', 'first_name', 'last_name', 'role',
             'avatar', 'bio', 'experience_years', 'hourly_rate',
             'education', 'skills', 'portfolio_url', 'is_verified', 'city',
-            'average_rating'
+            'average_rating', 'last_seen', 'is_online'
         ]
+        read_only_fields = ['last_seen', 'is_online']
 
 
 class ImprovementSuggestionCreateSerializer(serializers.ModelSerializer):

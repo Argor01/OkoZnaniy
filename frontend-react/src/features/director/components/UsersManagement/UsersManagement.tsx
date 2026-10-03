@@ -1,3 +1,4 @@
+import { LastSeen } from '@/components/LastSeen';
 import React, { useMemo, useState } from 'react';
 import {
   Card,
@@ -38,6 +39,8 @@ interface PlatformUser {
   test_payments_allowed?: boolean;
   average_rating?: number | string | null;
   date_joined?: string;
+  last_seen?: string | null;
+  is_online?: boolean;
   registration_source?: string;
 }
 
@@ -183,6 +186,12 @@ const UsersManagement: React.FC = () => {
           <Text type="secondary" className={styles.username}>@{u.username}</Text>
         </div>
       ),
+    },
+    {
+      title: 'Был(а) в сети',
+      key: 'last_seen',
+      width: 190,
+      render: (_: unknown, u: PlatformUser) => <LastSeen user={u} compact />,
     },
     {
       title: 'Роль',

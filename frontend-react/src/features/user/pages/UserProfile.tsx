@@ -1,3 +1,4 @@
+import { LastSeen } from '@/components/LastSeen';
 import type { FC } from 'react';
 import { useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -222,6 +223,7 @@ const UserProfile: FC = () => {
                           {userData.role === 'client' ? 'Клиент' : userData.role === 'expert' ? 'Эксперт' : 'Пользователь'}
                         </span>
                       </div>
+                      <div><LastSeen user={userData} /></div>
                       {userData.first_name && userData.last_name ? (
                         <Text className={styles.usernameText}>
                           {truncateDisplayName(`${userData.first_name} ${userData.last_name}`)}

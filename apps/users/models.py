@@ -14,6 +14,14 @@ class Roles(models.TextChoices):
     PARTNER = 'partner'
 
 class User(AbstractUser):
+    last_seen = models.DateTimeField(null=True, blank=True, editable=False, verbose_name="Last activity")
+
+    @property
+    def is_online(self):
+        if not self.is_active or self.last_seen is None:
+            return False
+        return 0 <= (timezone.now() - self.last_seen).total_seconds() < 300
+
     # Переопределяем username чтобы сделать необязательным и разрешить пробелы
     username = models.CharField(
         max_length=150,

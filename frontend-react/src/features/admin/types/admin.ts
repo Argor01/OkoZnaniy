@@ -49,6 +49,8 @@ export interface AdminUser {
   is_blocked: boolean;
   date_joined: string;
   last_login: string | null;
+  last_seen?: string | null;
+  is_online?: boolean;
   permissions?: string[];
   avatar?: string;
 }

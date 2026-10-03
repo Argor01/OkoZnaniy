@@ -106,6 +106,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'apps.users.auth_cookie_middleware.AuthCookieMiddleware',
+    'apps.users.presence.PresenceMiddleware',
     'allauth.account.middleware.AccountMiddleware',
     'hijack.middleware.HijackUserMiddleware',
 ]
@@ -421,6 +422,8 @@ CORS_ALLOWED_ORIGINS = [
     "https://www.okoznaniy.ru",
 ]
 CORS_ALLOW_CREDENTIALS = True
+from corsheaders.defaults import default_headers
+CORS_ALLOW_HEADERS = (*default_headers, 'x-user-active')
 
 # Production security settings
 # Security settings consolidated in the main if/else block above

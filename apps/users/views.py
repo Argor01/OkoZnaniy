@@ -136,6 +136,11 @@ class UserViewSet(viewsets.ModelViewSet):
                 return obj
         return super().get_object()
 
+    @action(detail=False, methods=['post'], permission_classes=[permissions.IsAuthenticated])
+    def presence(self, request):
+        # Middleware records activity; no user ID or timestamp is accepted.
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     def get_serializer_class(self):
         if self.action == 'create':
             from .serializers import CustomRegisterSerializer
