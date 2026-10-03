@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Statistic, Row, Col, DatePicker, Space, Button, Spin, Tooltip as AntTooltip } from 'antd';
+import { Card, Statistic, Row, Col, DatePicker, Space, Button, Spin, Alert, Tooltip as AntTooltip } from 'antd';
 import { ArrowUpOutlined, ArrowDownOutlined, WalletOutlined, CreditCardOutlined, RollbackOutlined } from '@ant-design/icons';
 import {
   AreaChart,
@@ -170,7 +170,7 @@ const NetProfit: React.FC = () => {
               title="Комиссия платформы"
               value={netProfitData?.income || 0}
               prefix="₽"
-              precision={0}
+              precision={2}
             />
           </Card>
         </Col>
@@ -180,7 +180,7 @@ const NetProfit: React.FC = () => {
               title="Выплаты экспертам"
               value={netProfitData?.expert_payments || 0}
               prefix="₽"
-              precision={0}
+              precision={2}
               valueStyle={{ color: '#ff4d4f' }}
             />
           </Card>
@@ -191,7 +191,7 @@ const NetProfit: React.FC = () => {
               title="Чистая прибыль"
               value={netProfitData?.total || 0}
               prefix="₽"
-              precision={0}
+              precision={2}
               valueStyle={{ color: (netProfitData?.total || 0) >= 0 ? '#52c41a' : '#ff4d4f' }}
             />
           </Card>
@@ -202,22 +202,22 @@ const NetProfit: React.FC = () => {
         <Col xs={24} sm={8}>
           <Card className={[isMobile ? 'netProfitStatCardMobile' : ''].filter(Boolean).join(' ')}>
             <Statistic
-              title="Пополнения"
+              title="Пополнения без возвратов выводов"
               value={summaryData?.topups?.total || 0}
               prefix={<WalletOutlined />}
               suffix={<span style={{ fontSize: 12, color: '#999' }}>({summaryData?.topups?.count || 0})</span>}
-              precision={0}
+              precision={2}
             />
           </Card>
         </Col>
         <Col xs={24} sm={8}>
           <Card className={[isMobile ? 'netProfitStatCardMobile' : ''].filter(Boolean).join(' ')}>
             <Statistic
-              title="Выводы средств"
+              title="Выплачено по заявкам"
               value={summaryData?.withdrawals?.total || 0}
               prefix={<CreditCardOutlined />}
               suffix={<span style={{ fontSize: 12, color: '#999' }}>({summaryData?.withdrawals?.count || 0})</span>}
-              precision={0}
+              precision={2}
               valueStyle={{ color: '#ff4d4f' }}
             />
           </Card>
@@ -229,13 +229,34 @@ const NetProfit: React.FC = () => {
               value={summaryData?.refunds?.total || 0}
               prefix={<RollbackOutlined />}
               suffix={<span style={{ fontSize: 12, color: '#999' }}>({summaryData?.refunds?.count || 0})</span>}
-              precision={0}
+              precision={2}
               valueStyle={{ color: '#ff4d4f' }}
             />
           </Card>
         </Col>
       </Row>
 
+      <Row gutter={[16, 16]} className={styles.netProfitStatsRow}>
+        {[
+          ['Заявки на вывод (созданы)', summaryData?.withdrawal_requests],
+          ['Ожидают выплаты (из созданных)', summaryData?.pending_withdrawals],
+          ['Отклонённые заявки', summaryData?.rejected_withdrawals],
+          ['Возвраты отклонённых выводов', summaryData?.withdrawal_returns],
+        ].map(([title, metric]) => (
+          <Col xs={24} sm={12} lg={6} key={String(title)}>
+            <Card><Statistic title={title} value={metric?.total ?? 0} precision={2} suffix="₽" />
+              <span>Операций: {metric?.count ?? 0}</span>
+            </Card>
+          </Col>
+        ))}
+      </Row>
+      <Alert style={{ marginBottom: 16 }} type="info" showIcon
+        message="Выплаты считаются по дате обработки заявки и сумме к выплате"
+        description="Отклонённые заявки не входят в выплаченное. Их возвраты на кошелёк показаны отдельно от пополнений и арбитража. Заявки считаются по дате создания, возвраты по дате операции. Часовой пояс: Москва." />
+      {((summaryData?.unlinked_withdrawals?.count ?? 0) > 0 || (summaryData?.unclassified_topups?.count ?? 0) > 0) && (
+        <Alert style={{ marginBottom: 16 }} type="warning" showIcon message="Есть операции для отдельной сверки"
+          description={`Выводов без заявки: ${summaryData?.unlinked_withdrawals?.count ?? 0}; нераспознанных возвратов: ${summaryData?.unclassified_topups?.count ?? 0}. Они не включены в подтверждённые выплаты и пополнения.`} />
+      )}
       <Card 
         title="Динамика доходов, расходов и прибыли"
         className={[
@@ -298,7 +319,7 @@ const NetProfit: React.FC = () => {
                 title="Ручные доходы"
                 value={incomeData?.reduce((sum: number, item: any) => sum + item.amount, 0) || 0}
                 prefix="₽"
-                precision={0}
+                precision={2}
                 valueStyle={{ color: '#52c41a' }}
               />
             </Col>
@@ -307,7 +328,7 @@ const NetProfit: React.FC = () => {
                 title="Ручные расходы"
                 value={expenseData?.reduce((sum: number, item: any) => sum + item.amount, 0) || 0}
                 prefix="₽"
-                precision={0}
+                precision={2}
                 valueStyle={{ color: '#ff4d4f' }}
               />
             </Col>

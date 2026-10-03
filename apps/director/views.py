@@ -584,18 +584,19 @@ class DirectorFinanceViewSet(viewsets.ViewSet):
         """Деньги отправлены — помечаем заявку выплаченной."""
         from apps.wallet.models import WithdrawalRequest
 
-        withdrawal = WithdrawalRequest.objects.filter(pk=pk).first()
-        if withdrawal is None:
-            return Response({'detail': 'Заявка не найдена.'}, status=status.HTTP_404_NOT_FOUND)
-        if withdrawal.status != WithdrawalRequest.Status.PENDING:
-            return Response(
-                {'detail': 'Заявка уже обработана.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        withdrawal.status = WithdrawalRequest.Status.PAID
-        withdrawal.processed_at = timezone.now()
-        withdrawal.save(update_fields=['status', 'processed_at'])
-        return Response({'detail': 'Заявка отмечена как выплаченная.', 'status': withdrawal.status})
+        with transaction.atomic():
+            withdrawal = WithdrawalRequest.objects.select_for_update().filter(pk=pk).first()
+            if withdrawal is None:
+                return Response({'detail': 'Заявка не найдена.'}, status=status.HTTP_404_NOT_FOUND)
+            if withdrawal.status != WithdrawalRequest.Status.PENDING:
+                return Response(
+                    {'detail': 'Заявка уже обработана.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            withdrawal.status = WithdrawalRequest.Status.PAID
+            withdrawal.processed_at = timezone.now()
+            withdrawal.save(update_fields=['status', 'processed_at'])
+            return Response({'detail': 'Заявка отмечена как выплаченная.', 'status': withdrawal.status})
 
     @action(detail=False, methods=['post'], url_path=r'withdrawals/(?P<pk>[^/.]+)/reject')
     def withdrawal_reject(self, request, pk=None):
@@ -603,17 +604,17 @@ class DirectorFinanceViewSet(viewsets.ViewSet):
         from apps.wallet.models import WithdrawalRequest
         from apps.wallet.services import WalletService
 
-        withdrawal = WithdrawalRequest.objects.filter(pk=pk).first()
-        if withdrawal is None:
-            return Response({'detail': 'Заявка не найдена.'}, status=status.HTTP_404_NOT_FOUND)
-        if withdrawal.status != WithdrawalRequest.Status.PENDING:
-            return Response(
-                {'detail': 'Заявка уже обработана.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        reason = (request.data.get('reason') or '').strip()
         with transaction.atomic():
+            withdrawal = WithdrawalRequest.objects.select_for_update().filter(pk=pk).first()
+            if withdrawal is None:
+                return Response({'detail': 'Заявка не найдена.'}, status=status.HTTP_404_NOT_FOUND)
+            if withdrawal.status != WithdrawalRequest.Status.PENDING:
+                return Response(
+                    {'detail': 'Заявка уже обработана.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            reason = (request.data.get('reason') or '').strip()
             WalletService.topup(
                 withdrawal.user,
                 withdrawal.amount,
@@ -1002,47 +1003,11 @@ class DirectorFinanceViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['get'], url_path='finance-summary')
     def finance_summary(self, request):
         """Сводка по всем финансовым потокам: пополнения, выводы, возвраты, комиссии"""
-        from apps.orders.models import Transaction as Tx, TransactionType as TxType
+        from .finance_reporting import finance_data
+        if not request.query_params.get('start_date') or not request.query_params.get('end_date'):
+            return Response({'error': 'Укажите start_date и end_date'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(finance_data(request.query_params))
 
-        start_date = request.query_params.get('start_date')
-        end_date = request.query_params.get('end_date')
-
-        if not start_date or not end_date:
-            return Response({'error': 'Укажите start_date и end_date'},
-                          status=status.HTTP_400_BAD_REQUEST)
-
-        try:
-            start_dt, end_dt = parse_aware_date_range(start_date, end_date)
-        except ValueError:
-            return Response({'error': 'Неверный формат даты. Используйте YYYY-MM-DD'},
-                          status=status.HTTP_400_BAD_REQUEST)
-
-        date_filter = {'timestamp__gte': start_dt, 'timestamp__lte': end_dt}
-
-        topups = Tx.objects.filter(type=TxType.TOPUP, **date_filter).aggregate(
-            total=Sum('amount'))['total'] or Decimal('0')
-        withdrawals = Tx.objects.filter(type=TxType.WITHDRAWAL, **date_filter).aggregate(
-            total=Sum('amount'))['total'] or Decimal('0')
-        refunds = Tx.objects.filter(type=TxType.REFUND, **date_filter).aggregate(
-            total=Sum('amount'))['total'] or Decimal('0')
-        commissions = Tx.objects.filter(type=TxType.COMMISSION, **date_filter).aggregate(
-            total=Sum('amount'))['total'] or Decimal('0')
-        payouts = Tx.objects.filter(type=TxType.PAYOUT, **date_filter).aggregate(
-            total=Sum('amount'))['total'] or Decimal('0')
-
-        topups_count = Tx.objects.filter(type=TxType.TOPUP, **date_filter).count()
-        withdrawals_count = Tx.objects.filter(type=TxType.WITHDRAWAL, **date_filter).count()
-        refunds_count = Tx.objects.filter(type=TxType.REFUND, **date_filter).count()
-
-        return Response({
-            'period': f'{start_date} - {end_date}',
-            'topups': {'total': float(topups), 'count': topups_count},
-            'withdrawals': {'total': float(withdrawals), 'count': withdrawals_count},
-            'refunds': {'total': float(refunds), 'count': refunds_count},
-            'commissions': float(commissions),
-            'payouts': float(payouts),
-            'net_cash_flow': float(topups - withdrawals - refunds),
-        })
 
 
 class DirectorPartnersViewSet(viewsets.ViewSet):
@@ -1503,9 +1468,9 @@ class DirectorStatisticsViewSet(viewsets.ViewSet):
         completed_orders = orders.filter(status='completed').count()
         cancelled_orders = orders.filter(status__in=['cancelled', 'expired']).count()
 
-        average_order_value = orders.aggregate(avg=Avg('final_price'))['avg'] or Decimal('0')
+        average_order_value = orders.aggregate(avg=Avg('final_price'))['avg']
         average_completed_order_value = (
-            orders.filter(status='completed').aggregate(avg=Avg('final_price'))['avg'] or Decimal('0')
+            orders.filter(status='completed').aggregate(avg=Avg('final_price'))['avg']
         )
 
         clients_without_orders = max(registered_clients - clients_with_orders, 0)
@@ -1523,8 +1488,9 @@ class DirectorStatisticsViewSet(viewsets.ViewSet):
             'total_orders': total_orders,
             'completed_orders': completed_orders,
             'cancelled_orders': cancelled_orders,
-            'average_order_value': round(float(average_order_value), 2),
-            'average_completed_order_value': round(float(average_completed_order_value), 2),
+            'average_order_value': round(float(average_order_value), 2) if average_order_value is not None else None,
+            'average_completed_order_value': round(float(average_completed_order_value), 2) if average_completed_order_value is not None else None,
+            'priced_orders': orders.filter(final_price__isnull=False).count(),
             'date_from': start.date().isoformat() if start else None,
             'date_to': end.date().isoformat() if end else None,
         })

@@ -8,6 +8,8 @@ export interface PartnerEarning {
   created_at: string;
   is_paid: boolean;
   is_frozen?: boolean;
+  expected_commission?: number;
+  unfunded_commission?: number;
   partner?: string;
   order_id?: number;
   is_cancelled?: boolean;
@@ -34,6 +36,11 @@ export interface PartnerInfo {
 }
 
 export interface PartnerDashboardData {
+  financial_summary: {
+    earned_total: number; order_income: number; bonuses: number;
+    reserved: number; unfunded: number;
+  };
+  period: { start_date?: string; end_date?: string; timezone: string; reserve_basis: string };
   partner_info: PartnerInfo;
   referrals: Referral[];
   recent_earnings: PartnerEarning[];

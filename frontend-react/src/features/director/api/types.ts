@@ -322,8 +322,8 @@ export interface ClientStatistics {
   total_orders: number;
   completed_orders: number;
   cancelled_orders: number;
-  average_order_value: number;
-  average_completed_order_value: number;
+  average_order_value: number | null;
+  average_completed_order_value: number | null;
 }
 
 export interface KPI {

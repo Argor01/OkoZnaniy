@@ -116,7 +116,8 @@ const ClientStatistics: React.FC = () => {
           <Card className={`${styles.statCard} ${styles.statCardHighlight}`}>
             <Statistic
               title="Средняя стоимость заказа"
-              value={data.average_order_value}
+              value={data.average_order_value ?? "Нет данных"}
+              formatter={data.average_order_value == null ? () => "Нет данных" : undefined}
               prefix="₽"
               precision={0}
               className={styles.statisticAverage}
@@ -178,7 +179,8 @@ const ClientStatistics: React.FC = () => {
               <Card className={styles.statCard}>
                 <Statistic
                   title="Средний чек завершённого заказа"
-                  value={data.average_completed_order_value}
+                  value={data.average_completed_order_value ?? "Нет данных"}
+              formatter={data.average_completed_order_value == null ? () => "Нет данных" : undefined}
                   prefix="₽"
                   precision={0}
                   className={styles.statisticAverage}
@@ -202,7 +204,7 @@ const ClientStatistics: React.FC = () => {
               <span className={styles.legendItem}>
                 <AccountBookOutlined className={styles.legendIcon} />
                 <Text>
-                  Средняя стоимость заказа считается по итоговой цене заказов (с учётом скидок)
+                  Средняя стоимость считается только по заполненной итоговой цене. Заказы без неё исключены; бюджет не подставляется вместо цены.
                 </Text>
               </span>
             </div>

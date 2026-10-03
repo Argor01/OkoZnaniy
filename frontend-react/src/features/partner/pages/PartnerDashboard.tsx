@@ -55,19 +55,8 @@ const StatisticsPanel: React.FC<{
   const partnerInfo = data.partner_info;
 
   
-  const filteredEarnings = dateRange 
-    ? data.recent_earnings.filter(earning => {
-        const earningDate = dayjs(earning.created_at);
-        return earningDate.isAfter(dateRange[0]) && earningDate.isBefore(dateRange[1].add(1, 'day'));
-      })
-    : data.recent_earnings;
+  const summary = data.financial_summary;
 
-  const filteredTotalEarnings = filteredEarnings.reduce((sum, earning) => sum + earning.amount, 0);
-  const filteredActiveOrders = dateRange
-    ? data.referrals.reduce((sum, ref) => sum + ref.orders_count, 0)
-    : data.referrals.reduce((sum, ref) => sum + ref.orders_count, 0);
-
-  
   const rangePresets = [
     { label: 'Последние 7 дней', value: [dayjs().subtract(7, 'day'), dayjs()] as [Dayjs, Dayjs] },
     { label: 'Последние 30 дней', value: [dayjs().subtract(30, 'day'), dayjs()] as [Dayjs, Dayjs] },
@@ -114,7 +103,7 @@ const StatisticsPanel: React.FC<{
             }}
           >
             <Statistic
-              title="Всего рефералов"
+              title="Всего рефералов (всё время)"
               value={partnerInfo.total_referrals}
               prefix={<TeamOutlined style={{ color: '#6435a5' }} />}
               valueStyle={{ color: '#6435a5' }}
@@ -129,7 +118,7 @@ const StatisticsPanel: React.FC<{
             }}
           >
             <Statistic
-              title="Активных рефералов"
+              title="Активных рефералов (всё время)"
               value={partnerInfo.active_referrals}
               prefix={<UserAddOutlined style={{ color: '#52c41a' }} />}
               valueStyle={{ color: '#52c41a' }}
@@ -144,8 +133,9 @@ const StatisticsPanel: React.FC<{
             }}
           >
             <Statistic
-              title={dateRange ? "Доход за период" : "Общий доход"}
-              value={dateRange ? filteredTotalEarnings : partnerInfo.total_earnings}
+              title={dateRange ? "Начислено за период" : "Всего начислено"}
+              value={summary.earned_total}
+              precision={2}
               suffix="₽"
               prefix={<DollarOutlined style={{ color: '#faad14' }} />}
               valueStyle={{ color: '#faad14' }}
@@ -168,25 +158,19 @@ const StatisticsPanel: React.FC<{
             />
           </Card>
         </Col>
-        {partnerInfo.expected_income > 0 && (
-          <Col xs={24} sm={12} md={6}>
-            <Card 
-              style={{ 
-                borderLeft: '4px solid #fa8c16',
-                background: isDark ? 'linear-gradient(135deg, #1e1a32 0%, #2e2a1a 100%)' : 'linear-gradient(135deg, #ffffff 0%, #fff7e6 100%)'
-              }}
-            >
-              <Statistic
-                title="Ожидаемый доход"
-                value={partnerInfo.expected_income}
-                suffix="₽"
-                prefix={<DollarOutlined style={{ color: '#fa8c16' }} />}
-                valueStyle={{ color: '#fa8c16' }}
-              />
-            </Card>
+        {[
+          ['Начислено по заказам', summary.order_income],
+          ['Бонусы и регистрации', summary.bonuses],
+          ['В резерве, не к выводу', summary.reserved],
+          ['Ожидает оплаты клиентом', summary.unfunded],
+        ].map(([title, value]) => (
+          <Col xs={24} sm={12} md={6} key={String(title)}>
+            <Card><Statistic title={title} value={Number(value)} precision={2} suffix="₽" /></Card>
           </Col>
-        )}
+        ))}
       </Row>
+      <Alert type="info" showIcon message="Начисления и резерв показаны отдельно"
+        description={`Начислено = комиссии по заказам + бонусы. Это не доступный баланс: его смотрите в кошельке. Период применяется к дате начисления и дате создания расчёта резерва, часовой пояс: ${data.period.timezone}. Резерв показывает текущее состояние выбранных расчётов, не остаток на прошлую дату.`} />
     </div>
   );
 };
@@ -371,7 +355,7 @@ const EarningsHistory: React.FC<{ data: PartnerDashboardData }> = ({ data }) => 
       key: 'is_paid',
       render: (isPaid: boolean, row: PartnerEarning) => (
         <Tag color={row.is_frozen ? 'blue' : isPaid ? 'green' : 'orange'}>
-          {row.is_frozen ? 'В резерве' : isPaid ? 'Выплачено' : 'Ожидает'}
+          {row.is_frozen ? 'В резерве' : isPaid ? 'Начислено в кошелёк' : 'Ожидает начисления'}
         </Tag>
       ),
     },
@@ -387,7 +371,8 @@ const EarningsHistory: React.FC<{ data: PartnerDashboardData }> = ({ data }) => 
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <Card title="Помесячная история">
+      <Alert type="info" message={data.period.start_date || data.period.end_date ? `История за выбранный в статистике период: ${data.period.start_date || "начало"} - ${data.period.end_date || "сегодня"}` : "История за всё время"} />
+      <Card title="Помесячная история начислений (без резервов)">
         <Table
           dataSource={data.monthly_history}
           rowKey={(row) => row.month}
@@ -435,9 +420,9 @@ const OrdersStatisticsTable: React.FC<{ data: PartnerDashboardData }> = ({ data 
       title: 'Тип операции',
       dataIndex: 'is_cancelled',
       key: 'is_cancelled',
-      render: (isCancelled: boolean | undefined) => (
-        <Tag color={isCancelled ? 'red' : 'green'}>
-          {isCancelled ? 'Расход (отмена)' : 'Доход'}
+      render: (_: boolean | undefined, record: PartnerEarning) => (
+        <Tag color={record.is_frozen ? 'blue' : record.amount < 0 ? 'red' : 'green'}>
+          {record.is_frozen ? 'Резерв' : record.amount < 0 ? 'Корректировка' : 'Начисление'}
         </Tag>
       ),
     },
@@ -446,8 +431,8 @@ const OrdersStatisticsTable: React.FC<{ data: PartnerDashboardData }> = ({ data 
       dataIndex: 'amount',
       key: 'amount',
       render: (amount: number, record: PartnerEarning) => {
-        const displayAmount = record.is_cancelled ? -amount : amount;
-        const color = record.is_cancelled ? '#ff4d4f' : '#52c41a';
+        const displayAmount = Number(amount);
+        const color = record.is_frozen ? '#1677ff' : displayAmount < 0 ? '#ff4d4f' : '#52c41a';
         return (
           <span style={{ color, fontWeight: 'bold' }}>
             {displayAmount > 0 ? '+' : ''}{displayAmount.toLocaleString('ru-RU')} ₽
@@ -461,16 +446,23 @@ const OrdersStatisticsTable: React.FC<{ data: PartnerDashboardData }> = ({ data 
       },
     },
     {
-      title: 'Статус выплаты',
+      title: 'Статус начисления',
       dataIndex: 'is_paid',
       key: 'is_paid',
       render: (isPaid: boolean, record: PartnerEarning) => {
+        if (record.is_frozen) {
+          return <Space direction="vertical" size={0}>
+            <Tag color="blue">В резерве</Tag>
+            <Text type="secondary">Комиссия: {Number(record.expected_commission).toLocaleString('ru-RU')} ₽</Text>
+            <Text type="secondary">Ожидает оплаты: {Number(record.unfunded_commission).toLocaleString('ru-RU')} ₽</Text>
+          </Space>;
+        }
         if (record.is_cancelled) {
           return <Tag color="default">Не применимо</Tag>;
         }
         return (
           <Tag color={isPaid ? 'green' : 'orange'}>
-            {isPaid ? 'Выплачено' : 'Ожидает'}
+            {isPaid ? 'Начислено в кошелёк' : 'Ожидает начисления'}
           </Tag>
         );
       },
@@ -486,16 +478,9 @@ const OrdersStatisticsTable: React.FC<{ data: PartnerDashboardData }> = ({ data 
     },
   ];
 
-  // Подсчет итогов
-  const totalIncome = orderEarnings
-    .filter(e => !e.is_cancelled)
-    .reduce((sum, e) => sum + e.amount, 0);
-  
-  const totalExpense = orderEarnings
-    .filter(e => e.is_cancelled)
-    .reduce((sum, e) => sum + e.amount, 0);
-  
-  const netTotal = totalIncome - totalExpense;
+  const totalIncome = data.financial_summary.order_income;
+  const totalReserved = data.financial_summary.reserved;
+  const totalUnfunded = data.financial_summary.unfunded;
 
   return (
     <Card title="Детальная статистика по заказам" className="partnerDashboardOrdersStatsCard">
@@ -504,7 +489,8 @@ const OrdersStatisticsTable: React.FC<{ data: PartnerDashboardData }> = ({ data 
           <Col xs={24} sm={8}>
             <Card size="small" className="partnerDashboardCompactCard">
               <Statistic
-                title="Доходы"
+                title="Начислено по заказам"
+                precision={2}
                 value={totalIncome}
                 suffix="₽"
                 valueStyle={{ color: '#52c41a', fontSize: '18px' }}
@@ -515,22 +501,22 @@ const OrdersStatisticsTable: React.FC<{ data: PartnerDashboardData }> = ({ data 
           <Col xs={24} sm={8}>
             <Card size="small" className="partnerDashboardCompactCard">
               <Statistic
-                title="Расходы (отмены)"
-                value={totalExpense}
+                title="В резерве"
+                precision={2}
+                value={totalReserved}
                 suffix="₽"
                 valueStyle={{ color: '#ff4d4f', fontSize: '18px' }}
-                prefix="-"
               />
             </Card>
           </Col>
           <Col xs={24} sm={8}>
             <Card size="small" className="partnerDashboardCompactCard">
               <Statistic
-                title="Итого"
-                value={netTotal}
+                title="Ожидает оплаты"
+                value={totalUnfunded}
+                precision={2}
                 suffix="₽"
-                valueStyle={{ color: netTotal >= 0 ? '#52c41a' : '#ff4d4f', fontSize: '18px' }}
-                prefix={netTotal >= 0 ? '+' : ''}
+                valueStyle={{ fontSize: '18px' }}
               />
             </Card>
           </Col>
@@ -572,10 +558,13 @@ const PartnerDashboard: React.FC = () => {
   const {data: userProfile} = useCurrentUser();
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['partner-dashboard'],
+    queryKey: ['partner-dashboard', dateRange?.[0].format('YYYY-MM-DD'), dateRange?.[1].format('YYYY-MM-DD')],
     refetchInterval: 10000,
     refetchOnWindowFocus: true,
-    queryFn: () => partnersApi.getDashboard(),
+    queryFn: () => partnersApi.getDashboard(dateRange ? {
+      start_date: dateRange[0].format('YYYY-MM-DD'),
+      end_date: dateRange[1].format('YYYY-MM-DD'),
+    } : undefined),
     retry: false,
     retryOnMount: false,
   });

@@ -593,78 +593,8 @@ class UserViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN
             )
         
-        # Статистика рефералов
-        referrals = user.referrals.all()
-        active_referrals = referrals.filter(
-            models.Q(client_orders__isnull=False) | models.Q(expert_orders__isnull=False)
-        ).distinct()
-        
-        # Доходы партнера
-        earnings = PartnerEarning.objects.filter(partner=user)
-        total_earnings = sum(earning.amount for earning in earnings)
-        from apps.wallet.policy import percent, PARTNER_COMMISSION_PERCENT
-        expected_income = 0
-        for ref in referrals:
-            for active_order in ref.client_orders.filter(status__in=['in_progress', 'review', 'revision']):
-                expected_income += percent(active_order.final_price or active_order.budget, PARTNER_COMMISSION_PERCENT)
-        from django.db.models.functions import TruncMonth
-        monthly_rows = earnings.annotate(month=TruncMonth('created_at')).values('month').annotate(total=models.Sum('amount')).order_by('-month')
-        monthly_history = [{'month': row['month'], 'total': row['total']} for row in monthly_rows]
-        
-        from apps.wallet.models import Settlement
-        reserved_settlements = list(Settlement.objects.filter(
-            fee_recipient=user, is_released=False, funded_service_fee__gt=0,
-        ).select_related('order', 'client').order_by('-created_at'))
-        reserved_rows = [{
-            'id': -st.pk, 'amount': st.funded_service_fee,
-            'referral': st.client.display_username, 'earning_type': 'order',
-            'created_at': st.created_at, 'is_paid': False, 'is_frozen': True,
-            'order_id': st.order_id, 'order_number': f'#{st.order_id}' if st.order_id else None,
-            'order_title': st.order.title if st.order_id else None,
-        } for st in reserved_settlements]
-        # Read-only dashboard: never overwrite concurrent wallet movements.
-        user.active_referrals = active_referrals.count()
-        user.total_referrals = referrals.count()
-        user.total_earnings = total_earnings
-        
-        return Response({
-            'partner_info': {
-                'referral_code': user.referral_code,
-                'commission_rate': user.partner_commission_rate,
-                'total_referrals': user.total_referrals,
-                'active_referrals': user.active_referrals,
-                'total_earnings': user.total_earnings,
-                'pending_balance': user.pending_balance,
-                'expected_income': expected_income,
-            },
-            'referrals': [
-                {
-                    'id': ref.id,
-                    'username': ref.username,
-                    'display_username': ref.display_username,
-                    'email': ref.email,
-                    'role': ref.role,
-                    'date_joined': ref.date_joined,
-                    'orders_count': ref.client_orders.count() if ref.role == 'client' else ref.expert_orders.count(),
-                }
-                for ref in referrals
-            ],
-            'monthly_history': monthly_history,
-            'recent_earnings': reserved_rows + [
-                {
-                    'id': earning.id,
-                    'amount': earning.amount,
-                    'referral': earning.referral.display_username,
-                    'earning_type': earning.earning_type,
-                    'created_at': earning.created_at,
-                    'is_paid': earning.is_paid,
-                    'order_id': earning.order_id,
-                    'order_number': f'#{earning.order_id}' if earning.order_id else None,
-                    'order_title': earning.order.title if earning.order_id else None,
-                }
-                for earning in earnings[:10]
-            ]
-        })
+        from .partner_reporting import dashboard_data
+        return Response(dashboard_data(user, request.query_params))
 
     @action(detail=False, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def generate_referral_link(self, request):
