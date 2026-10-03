@@ -1994,6 +1994,8 @@
 
 .messageText {
   display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   margin-bottom: 4px;
   font-size: 18px;
   line-height: 1.5;
