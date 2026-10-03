@@ -96,6 +96,8 @@ def vkid_login(request):
     verifier = _b64url(secrets.token_bytes(48))
     challenge = _b64url(hashlib.sha256(verifier.encode("ascii")).digest())
 
+    referral = (request.GET.get('ref') or '').strip()[:64]
+    request.session['vkid_referral'] = referral
     request.session[SESSION_STATE] = state
     request.session[SESSION_VERIFIER] = verifier
     request.session.modified = True
@@ -197,34 +199,47 @@ def vkid_callback(request):
         logger.error(f"VK ID: no user_id in profile: {profile}")
         return _frontend_error("no_user_id")
 
-    user = None
-    try:
-        social = SocialAccount.objects.get(provider="vk", uid=vk_user_id)
-        user = social.user
-    except SocialAccount.DoesNotExist:
+    from django.db import transaction
+    from django.utils import timezone
+    from .identity import lock_identity
+    referral = request.session.pop('vkid_referral', '')
+    with transaction.atomic():
+        lock_identity('vk:' + vk_user_id)
         if email:
-            user = User.objects.filter(email__iexact=email).first()
+            lock_identity('email:' + email)
+        social = SocialAccount.objects.select_related('user').filter(provider='vk', uid=vk_user_id).first()
+        user = social.user if social else User.objects.filter(vk_id=vk_user_id).first()
+        if user is None and email:
+            matches = list(User.objects.filter(email__iexact=email)[:2])
+            if len(matches) > 1:
+                return _frontend_error('ambiguous_email_use_username')
+            if matches:
+                # Do not attach a new social identity to an account based only on email.
+                # Keep accounts separate until ownership is explicitly resolved.
+                return _frontend_error('existing_email_login_required')
         if user is None:
             base_username = _make_username(first_name, last_name, email, vk_user_id)
             username = base_username
             counter = 1
             while User.objects.filter(username=username).exists():
-                username = f"{base_username}{counter}"
+                username = f'{base_username}{counter}'
                 counter += 1
-            user = User.objects.create(
-                username=username,
-                email=email or "",
-                first_name=first_name,
-                last_name=last_name,
-                role="client",
-                email_verified=bool(email),
-                registration_source="vk",
+            partner = User.objects.filter(referral_code=referral, role='partner', is_active=True).first() if referral else None
+            user = User.objects.create_user(
+                username=username, email=email or '', password=None,
+                first_name=first_name, last_name=last_name, role='client',
+                vk_id=int(vk_user_id), registration_source='vk',
+                partner=partner, partner_linked_at=timezone.now() if partner else None,
+                email_verified=profile.get('email_verified') is True,
             )
-        SocialAccount.objects.update_or_create(
-            provider="vk",
-            uid=vk_user_id,
-            defaults={"user": user, "extra_data": profile},
-        )
+        if not user.is_active:
+            return _frontend_error('account_inactive')
+        # Persist provider identity; never overwrite another linked account.
+        if not social:
+            SocialAccount.objects.create(provider='vk', uid=vk_user_id, user=user, extra_data=profile)
+        if user.vk_id is None and not User.objects.exclude(pk=user.pk).filter(vk_id=vk_user_id).exists():
+            user.vk_id = int(vk_user_id)
+            user.save(update_fields=['vk_id'])
 
     from apps.users.oauth_exchange import create_oauth_exchange
     code = create_oauth_exchange(user)

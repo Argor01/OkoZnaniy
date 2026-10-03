@@ -1,3 +1,5 @@
+import { MessageText } from '@/components/MessageText';
+import { useChatAutoScroll } from '@/hooks/useChatAutoScroll';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Modal, Input, Button, Avatar, Badge, Space, Typography, message as antMessage, Spin, Upload, Card, Rate, Tabs, Select, Carousel, DatePicker, Dropdown, Popover, MenuProps } from 'antd';
 import { useNavigate } from 'react-router-dom';
@@ -1232,13 +1234,7 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
 
   const isClosedOrder = order?.status === 'completed' || order?.status === 'cancelled';
 
-  useEffect(() => {
-    const container = messagesScrollRef.current;
-    if (!container) return;
-    window.requestAnimationFrame(() => {
-      container.scrollTop = container.scrollHeight;
-    });
-  }, [selectedChat?.id, selectedChat?.messages]);
+  useChatAutoScroll(messagesScrollRef, visible || !!renderAsPage, selectedChat?.id);
 
     const currentUserId = useMemo(() => {
     const profileId = Number((userProfile as { id?: unknown } | undefined)?.id);
@@ -3776,7 +3772,7 @@ const workDeliveryStatus = isWorkOffer
                                   msg.is_mine ? styles.messageTextMine : styles.messageTextOther
                                 }`}
                               >
-                                {msg.text}
+                                <MessageText text={msg.text} />
                               </Text>
                             ) : null}
                             {msg.attached_files && msg.attached_files.length > 0 ? (

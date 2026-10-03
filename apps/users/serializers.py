@@ -35,6 +35,12 @@ class CustomRegisterSerializer(serializers.ModelSerializer):
             data['username'] = ''  # Временное значение, будет заменено в create
         return super().to_internal_value(data)
     
+    def validate_email(self, value):
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError('Аккаунт с этой почтой уже существует. Войдите или восстановите пароль.')
+        return value
+
     def validate_username(self, value):
         """Разрешаем пустой username - он будет сгенерирован автоматически"""
         return value
@@ -96,7 +102,12 @@ class CustomRegisterSerializer(serializers.ModelSerializer):
                 # Если код не найден, просто игнорируем
                 pass
         
-        user = User.objects.create_user(password=password, registration_source='email', **validated_data)
+        from django.db import transaction
+        from .identity import lock_identity
+        with transaction.atomic():
+            lock_identity('email:' + validated_data.get('email', '').strip().lower())
+            self.validate_email(validated_data['email'])
+            user = User.objects.create_user(password=password, registration_source='email', **validated_data)
         return user
     
     def custom_signup(self, request, user):
@@ -293,29 +304,16 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
                     code='no_active_account',
                 )
 
-        # Вход по почте: authenticate() ищет строго по логину, поэтому
-        # подставляем настоящий логин. Почта не уникальна, так что
-        # перебираем кандидатов — активные первыми.
-        candidates = [identifier]
         if identifier and '@' in identifier:
-            by_email = list(
-                User.objects.filter(email__iexact=identifier)
-                .order_by('-is_active', 'id')
-                .values_list('username', flat=True)[:5]
-            )
-            if by_email:
-                candidates = by_email
-
-        data = None
-        failure = None
-        for candidate in candidates:
-            try:
-                data = super().validate({**attrs, 'username': candidate})
-                break
-            except Exception as exc:  # noqa: BLE001
-                failure = exc
-        if data is None:
-            raise failure
+            matches = list(User.objects.filter(email__iexact=identifier.strip()).values_list('username', flat=True)[:2])
+            if len(matches) > 1:
+                raise AuthenticationFailed(
+                    'На эту почту зарегистрировано несколько аккаунтов. Войдите по нику нужного аккаунта или обратитесь в поддержку.',
+                    code='ambiguous_email',
+                )
+            if matches:
+                attrs = {**attrs, 'username': matches[0]}
+        data = super().validate(attrs)
 
         # Если super().validate() прошёл — пароль верный, добавляем данные пользователя
         data['user'] = {

@@ -21,6 +21,7 @@ export interface MenuItem {
 }
 
 export const menuItems: MenuItem[] = [
+  { key: 'create_for_client', icon: FileTextOutlined, label: 'Разместить задание' },
   {key: 'reviews', icon: MessageOutlined, label: 'Отзывы'},
   {
     key: 'partners',
@@ -90,6 +91,7 @@ export const menuItems: MenuItem[] = [
 ];
 
 export const titleMap: Record<MenuKey, string> = {
+  create_for_client: 'Разместить задание',
   overview: 'Обзор',
   partners: 'Партнеры',
   earnings: 'Начисления',

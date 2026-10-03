@@ -38,7 +38,7 @@ interface CreateOrderFormValues {
 
 const MAX_ORDER_BUDGET = 99_999_999.99;
 
-const CreateOrder: React.FC = () => {
+const CreateOrder: React.FC<{ onBehalfOf?: number }> = ({ onBehalfOf }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
     const [form] = Form.useForm<CreateOrderFormValues>();
@@ -133,6 +133,7 @@ const CreateOrder: React.FC = () => {
           .millisecond(0);
       
                 const orderData: CreateOrderRequest = {
+                  on_behalf_of: onBehalfOf,
                   title: values.title,
                   description: values.description,
                   deadline: deadlineWithTime.toISOString(),
@@ -192,7 +193,8 @@ const CreateOrder: React.FC = () => {
           });
 
           await Promise.all(workers);
-          message.success({ content: 'Все файлы загружены', key: 'upload', duration: 2 });
+          if (completed === total) message.success({ content: 'Все файлы загружены', key: 'upload', duration: 2 });
+          else message.warning({ content: `Заказ создан, загружено файлов: ${completed} из ${total}. Остальные можно добавить в заказе.`, key: 'upload', duration: 8 });
           await queryClient.invalidateQueries({ queryKey: ['order', String(createdOrder.id)] });
         })();
       }
@@ -201,6 +203,7 @@ const CreateOrder: React.FC = () => {
       logger.error('📄 Response data:', (error as any)?.response?.data);
       const errMsg =
         (error as any)?.response?.data?.detail ||
+        (error as any)?.response?.data?.on_behalf_of?.[0] ||
         (error as any)?.response?.data?.deadline?.[0] ||
         (error as any)?.response?.data?.budget?.[0] ||
         (error as Error)?.message;
@@ -225,7 +228,7 @@ const CreateOrder: React.FC = () => {
       <AppCard className={styles.card} variant="gradient">
         <div className={styles.header}>
           <Title level={2} className={styles.title}>
-            Создать заказ
+            {onBehalfOf ? 'Разместить задание' : 'Создать заказ'}
           </Title>
           <AppButton 
             className={styles.buttonSecondary}

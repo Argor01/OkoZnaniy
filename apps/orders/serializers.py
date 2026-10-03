@@ -160,6 +160,29 @@ class AvailableOrderSerializer(serializers.ModelSerializer):
         return OrderActionService.for_user(obj, user)
 
 class OrderSerializer(serializers.ModelSerializer):
+    on_behalf_of = serializers.IntegerField(write_only=True, required=False, min_value=1)
+    agreed_quote = serializers.SerializerMethodField()
+
+    def get_agreed_quote(self, obj):
+        from apps.wallet.policy import order_quote, order_payment_amount
+        if obj.budget is None and obj.final_price is None:
+            return None
+        quote = order_quote(order_payment_amount(obj), client=obj.client)
+        return {'author_amount': str(quote['base_amount']), 'service_fee': str(quote['service_fee']),
+                'client_amount': str(quote['base_amount'] + quote['service_fee']),
+                'bank_fee': str(quote['acquiring_fee'])}
+
+    def validate_on_behalf_of(self, value):
+        request = self.context.get('request')
+        if not request or getattr(request.user, 'role', None) not in ('admin', 'director'):
+            raise serializers.ValidationError('Недостаточно прав для размещения от имени клиента.')
+        if self.instance is not None:
+            raise serializers.ValidationError('Нельзя менять владельца существующего заказа.')
+        from apps.users.models import User
+        if not User.objects.filter(pk=value, role='client', is_active=True).exists():
+            raise serializers.ValidationError('Выберите активный аккаунт клиента.')
+        return value
+
     current_delivery_file_ids = serializers.SerializerMethodField()
 
     def get_current_delivery_file_ids(self, obj):
@@ -221,7 +244,7 @@ class OrderSerializer(serializers.ModelSerializer):
             'user_has_bid', 'is_overdue', 'is_frozen', 'frozen_reason', 'frozen_at',
             'client_note', 'payment_status', 'remaining_payment', 'paid_amount', 'expert_reserved',
             'expert_payout_after',
-            'available_actions', 'client_review', 'current_delivery_file_ids',
+            'available_actions', 'client_review', 'current_delivery_file_ids', 'on_behalf_of', 'agreed_quote',
         ]
         read_only_fields = [
             'client', 'expert', 'status', 'created_at',
@@ -377,7 +400,7 @@ class OrderSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         request = self.context.get('request')
         if request and hasattr(request, 'user'):
-            validated_data['client'] = request.user
+            validated_data.setdefault('client', request.user)
         additional_requirements = validated_data.pop('additional_requirements', None)
         custom_subject = validated_data.pop('custom_subject', None)
         custom_work_type = validated_data.pop('custom_work_type', None)

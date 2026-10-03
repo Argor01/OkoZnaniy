@@ -68,6 +68,7 @@ export interface AdminStats {
 }
 
 export type MenuKey =
+  | 'create_for_client'
   | 'overview'
   | 'partners'
   | 'earnings'

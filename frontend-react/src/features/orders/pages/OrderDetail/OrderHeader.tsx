@@ -1,4 +1,5 @@
 import React from 'react';
+import { PublishedAt } from '@/components/PublishedAt';
 import { Typography, Space, Avatar, Modal, Dropdown, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -68,6 +69,10 @@ const OrderHeader: React.FC<OrderHeaderProps> = ({
         <Space align="start" className={`${styles.fullWidth} ${styles.headerRow}`}>
           <div className={styles.orderHeaderInfo}>
             <Title level={isMobile ? 3 : 2} className={styles.orderTitle}>{order.title}</Title>
+            <PublishedAt value={order.created_at} />
+            {isOrderOwner && order.agreed_quote && <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
+              Автору: {formatCurrency(Number(order.agreed_quote.author_amount))} · Сервисный сбор: {formatCurrency(Number(order.agreed_quote.service_fee))}. Комиссия банка при пополнении указана отдельно в оплате.
+            </Text>}
           </div>
         </Space>
       </div>
@@ -144,10 +149,10 @@ const OrderHeader: React.FC<OrderHeaderProps> = ({
           <div className={styles.expertOfferGridItem}>
             <div className={`${styles.expertOfferGridIcon} ${styles.expertOfferGridIconGreen}`}><DollarOutlined /></div>
             <div className={styles.expertOfferGridText}>
-              <div className={styles.expertOfferLabel}>Цена</div>
+              <div className={styles.expertOfferLabel}>{isOrderOwner ? 'Цена для клиента' : 'Ставка автора'}</div>
               <div className={styles.expertOfferValue}>
                 {(() => {
-                  const budgetNum = Number(order.budget);
+                  const budgetNum = Number((isOrderOwner ? order.agreed_quote?.client_amount : order.agreed_quote?.author_amount) ?? order.budget);
                   if (!Number.isFinite(budgetNum) || budgetNum === 0) return 'Договорная';
                   return formatCurrency(budgetNum);
                 })()}

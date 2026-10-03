@@ -12,7 +12,8 @@ interface SocialLoginButtonsProps {
 }
 
 const SocialLoginButtons: React.FC<SocialLoginButtonsProps> = () => {
-  const vkHref = `${API_URL}${API_ENDPOINTS.auth.vkLogin}`;
+  const ref = new URLSearchParams(window.location.search).get('ref');
+  const vkHref = `${API_URL}${API_ENDPOINTS.auth.vkLogin}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`;
   const debugEnabled =
     import.meta.env.DEV &&
     typeof window !== 'undefined' &&

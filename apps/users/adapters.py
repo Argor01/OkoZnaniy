@@ -64,60 +64,50 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
             raise e
     
     def pre_social_login(self, request, sociallogin):
-        """
-        Вызывается перед входом через социальную сеть.
-        Связываем существующего пользователя с социальным аккаунтом если email совпадает.
-        Если пользователя нет - перенаправляем на регистрацию с email.
-        """
-        import logging
-        logger = logging.getLogger(__name__)
-        
-        logger.info(f"🔍 pre_social_login called, is_existing: {sociallogin.is_existing}")
-        
-        # Если пользователь уже авторизован, ничего не делаем
+        from django.db import transaction
+        from django.http import HttpResponseBadRequest
+        from allauth.core.exceptions import ImmediateHttpResponse
+        from .identity import lock_identity
+        from .models import User
+        from allauth.socialaccount.models import SocialAccount
+        def reject(message):
+            raise ImmediateHttpResponse(HttpResponseBadRequest(message))
         if sociallogin.is_existing:
-            logger.info("✅ User already exists, continuing with login")
+            if not sociallogin.user.is_active:
+                reject('Аккаунт заблокирован.')
             return
-        
-        # Получаем email из данных социальной сети
-        email = sociallogin.account.extra_data.get('email')
-        logger.info(f"📧 Email from Google: {email}")
-        
-        if not email:
-            logger.warning("⚠️ No email from Google")
-            return
-        
-        # Ищем пользователя с таким email
-        from apps.users.models import User
-        try:
-            user = User.objects.get(email=email)
-            logger.info(f"✅ User found: {user.username}, connecting social account")
-            # Связываем социальный аккаунт с существующим пользователем
-            sociallogin.connect(request, user)
-        except User.DoesNotExist:
-            logger.info(f"❌ User not found, creating new user automatically")
-            # Создаем нового пользователя автоматически
+        email = (sociallogin.account.extra_data.get('email') or '').strip().lower()
+        provider = sociallogin.account.provider
+        uid = str(sociallogin.account.uid)
+        with transaction.atomic():
+            lock_identity(provider + ':' + uid)
+            if email:
+                lock_identity('email:' + email)
+            linked = SocialAccount.objects.select_related('user').filter(provider=provider, uid=uid).first()
+            if linked:
+                if not linked.user.is_active:
+                    reject('Аккаунт заблокирован.')
+                sociallogin.connect(request, linked.user)
+                return
+            candidates = list(User.objects.filter(email__iexact=email)[:2]) if email else []
+            if candidates:
+                reject('Аккаунт с этой почтой уже существует. Войдите по нику или восстановите доступ через поддержку. Новый аккаунт не создан.')
+            # Without a provider email let the existing allauth signup form handle it.
+            if not email:
+                return
             username = email.split('@')[0]
-            # Проверяем уникальность username
-            base_username = username
+            base = username
             counter = 1
             while User.objects.filter(username=username).exists():
-                username = f"{base_username}{counter}"
+                username = f'{base}{counter}'
                 counter += 1
-            
-            user = User.objects.create(
-                username=username,
-                email=email,
-                first_name=sociallogin.account.extra_data.get('given_name', ''),
-                last_name=sociallogin.account.extra_data.get('family_name', ''),
-                role='client',
-                registration_source=sociallogin.account.provider,
-                email_verified=True  # Email уже подтвержден через Google
-            )
-            logger.info(f"✅ New user created: {user.username}")
-            # Связываем социальный аккаунт с новым пользователем
+            verified = any(e.verified and e.email.lower() == email for e in sociallogin.email_addresses)
+            user = User.objects.create_user(username=username, email=email, password=None,
+                first_name=sociallogin.account.extra_data.get('given_name', sociallogin.account.extra_data.get('first_name', '')),
+                last_name=sociallogin.account.extra_data.get('family_name', sociallogin.account.extra_data.get('last_name', '')),
+                role='client', registration_source=provider, email_verified=verified)
             sociallogin.connect(request, user)
-    
+
     def populate_user(self, request, sociallogin, data):
         """
         Заполняем данные пользователя из социальной сети

@@ -278,7 +278,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         user = request.user
         
         # Staff, клиент заказа или эксперт заказа - полный доступ
-        if user.is_staff or order.client_id == user.id or order.expert_id == user.id:
+        if user.is_staff or getattr(user, 'role', None) in ('admin', 'director') or order.client_id == user.id or order.expert_id == user.id:
             serializer = self.get_serializer(order)
             return Response(serializer.data)
         
@@ -301,7 +301,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         ).select_related('client', 'expert', 'expert_rating')
         
         # Staff видят все заказы
-        if user.is_staff:
+        if user.is_staff or (self.action in ('list', 'retrieve') and getattr(user, 'role', None) in ('admin', 'director')):
             base_queryset = queryset
         # Клиенты видят все заказы (для ознакомления в ленте)
         elif getattr(user, 'role', None) == 'client':
@@ -360,7 +360,21 @@ class OrderViewSet(viewsets.ModelViewSet):
                 'deadline': 'Дедлайн не может быть в прошлом'
             })
         
-        order = serializer.save(client=self.request.user)
+        from apps.users.models import User
+        from apps.admin_panel.models import AdminActionLog
+        from rest_framework.exceptions import ValidationError
+        target_id = serializer.validated_data.pop('on_behalf_of', None)
+        with transaction.atomic():
+            owner = self.request.user
+            if target_id is not None:
+                owner = User.objects.select_for_update().filter(pk=target_id, role='client', is_active=True).first()
+                if owner is None or getattr(owner, 'is_banned_for_contacts', False):
+                    raise ValidationError({'on_behalf_of': 'Клиент недоступен для размещения заказа.'})
+            order = serializer.save(client=owner)
+            if target_id is not None:
+                AdminActionLog.objects.create(actor=self.request.user, target_user=owner,
+                    action='order_created_on_behalf', object_type='order', object_id=str(order.pk),
+                    description='Заказ размещён сотрудником от имени клиента', meta={'client_id': owner.pk})
 
     @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
     def available(self, request):
@@ -1418,13 +1432,19 @@ class OrderFileViewSet(viewsets.ModelViewSet):
         if blocked is not None:
             raise PermissionDenied(blocked.data.get('detail'))
         order = Order.objects.get(id=self.kwargs['order_pk'])
-        if not (self.request.user == order.client or self.request.user == order.expert):
-            raise PermissionDenied(
-                'Только клиент и эксперт могут добавлять файлы'
-            )
-        action_name = 'can_upload_task_files' if self.request.user == order.client else 'can_upload_work'
-        if not _is_order_action_allowed(order, self.request.user, action_name):
-            raise PermissionDenied('Action is not available for the current order state.')
+        from apps.admin_panel.models import AdminActionLog
+        actor = self.request.user
+        delegated = (getattr(actor, 'role', None) in ('admin', 'director')
+                     and order.status == 'new' and order.expert_id is None
+                     and serializer.validated_data.get('file_type', 'task') == 'task'
+                     and AdminActionLog.objects.filter(actor=actor, action='order_created_on_behalf',
+                         object_type='order', object_id=str(order.pk), target_user_id=order.client_id).exists())
+        if not delegated:
+            if not (actor == order.client or actor == order.expert):
+                raise PermissionDenied('Только участники заказа могут добавлять файлы')
+            action_name = 'can_upload_task_files' if actor == order.client else 'can_upload_work'
+            if not _is_order_action_allowed(order, actor, action_name):
+                raise PermissionDenied('Action is not available for the current order state.')
 
         order_file = serializer.save(
             order_id=self.kwargs['order_pk'],

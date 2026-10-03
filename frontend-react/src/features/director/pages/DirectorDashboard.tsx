@@ -1,3 +1,5 @@
+import CreateForClient from '@/features/admin/components/Sections/CreateForClient';
+import OrdersReport from '../components/OrdersReport';
 import AccountSecurityLink from '@/features/auth/components/AccountSecurityLink';
 import React, { useState } from 'react';
 import { Layout, Menu, Button, Typography, message, Modal, Spin, Result } from 'antd';
@@ -135,6 +137,8 @@ const DirectorDashboard: React.FC = () => {
   }
 
   const menuItems: MenuItem[] = [
+    { key: 'create-for-client', icon: <FileTextOutlined />, label: 'Разместить задание', component: <ErrorBoundary><CreateForClient /></ErrorBoundary> },
+    { key: 'orders-report', icon: <FileTextOutlined />, label: 'Заказы', component: <ErrorBoundary><OrdersReport /></ErrorBoundary> },
     {
       key: 'personnel',
       icon: <TeamOutlined />,

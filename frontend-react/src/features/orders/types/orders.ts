@@ -88,6 +88,7 @@ export interface OrderAvailableActions {
 }
 
 export interface Order {
+  agreed_quote?: { author_amount: string; service_fee: string; client_amount: string; bank_fee: string } | null;
   paid_amount?: string | null;
   remaining_payment?: string | null;
   expert_reserved?: string | null;
@@ -137,6 +138,7 @@ export interface Order {
 }
 
 export interface CreateOrderRequest {
+  on_behalf_of?: number;
   title: string;
   description: string;
   deadline: string;

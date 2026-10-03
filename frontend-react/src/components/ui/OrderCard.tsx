@@ -1,4 +1,5 @@
 import React from 'react';
+import { PublishedAt } from '@/components/PublishedAt';
 import { Typography, Tag, Space, Tooltip, Avatar, message } from 'antd';
 import { 
   ClockCircleOutlined, 
@@ -131,6 +132,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
       <div className={styles.orderCardHeader}>
         <div className={styles.orderCardHeaderInfo}>
           <Text className={styles.orderNumber}>Заказ №{order.id}</Text>
+          <PublishedAt value={order.created_at} />
           <Text strong className={styles.orderTitle}>
             {order.title}
           </Text>
@@ -163,7 +165,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
           </div>
           <div className={styles.orderBudget}>
             {(() => {
-              const budgetNum = Number(order.budget);
+              const budgetNum = Number((userProfile?.role === 'client' ? order.agreed_quote?.client_amount : order.agreed_quote?.author_amount) ?? order.budget);
               if (!Number.isFinite(budgetNum) || budgetNum === 0) {
                 return 'Договорная';
               }

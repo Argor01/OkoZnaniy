@@ -964,29 +964,67 @@ class UserViewSet(viewsets.ModelViewSet):
 
         # Фильтрация по роли
         role_filter = request.query_params.get('role')
-        users = User.objects.all().order_by('-date_joined')
+        users = User.objects.select_related('partner').all().order_by('-date_joined')
         
         if role_filter:
             users = users.filter(role=role_filter)
         
-        # Поиск
-        search = request.query_params.get('search')
+        search = (request.query_params.get('search') or '').strip()
         if search:
-            users = users.filter(
-                models.Q(username__icontains=search) |
-                models.Q(email__icontains=search) |
-                models.Q(first_name__icontains=search) |
-                models.Q(last_name__icontains=search)
-            )
-        
-        serializer = self.get_serializer(users, many=True)
-        return Response(serializer.data)
+            from urllib.parse import urlparse
+            term = search.lstrip('@#').strip()
+            if 'vk.com/' in term or 'vk.ru/' in term:
+                term = urlparse(term if '://' in term else 'https://' + term).path.strip('/')
+            query = (models.Q(username__icontains=term) | models.Q(email__icontains=term)
+                     | models.Q(first_name__icontains=term) | models.Q(last_name__icontains=term)
+                     | models.Q(phone__icontains=term))
+            numeric = term[2:] if term.startswith('id') else term
+            if numeric.isdigit() and len(numeric) < 19:
+                query |= models.Q(pk=int(numeric)) | models.Q(vk_id=int(numeric))
+                query |= models.Q(socialaccount__provider='vk', socialaccount__uid=numeric)
+            users = users.filter(query).distinct()
+        data = self.get_serializer(users, many=True).data
+        for row, account in zip(data, users):
+            row['partner'] = ({'id': account.partner_id, 'username': account.partner.username}
+                              if account.partner_id else None)
+            row['vk_id'] = account.vk_id
+        return Response(data)
+
+    @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
+    def admin_order_report(self, request):
+        if request.user.role not in ('admin', 'director'):
+            return Response({'detail': 'Недостаточно прав.'}, status=status.HTTP_403_FORBIDDEN)
+        from decimal import Decimal
+        from apps.orders.models import Transaction, TransactionType
+        from apps.wallet.policy import order_quote, order_payment_amount, money
+        orders = Order.objects.select_related('client', 'expert').order_by('-created_at', '-id')
+        # A single aggregate rather than several wallet queries for every row.
+        movements = Transaction.objects.filter(user_id=models.F('order__client_id'),
+            type__in=[TransactionType.HOLD, TransactionType.PURCHASE, TransactionType.REFUND]
+        ).values('order_id', 'type').annotate(total=models.Sum('amount'))
+        paid = {}
+        for item in movements:
+            sign = -1 if item['type'] == TransactionType.REFUND else 1
+            paid[item['order_id']] = paid.get(item['order_id'], Decimal('0')) + sign * item['total']
+        rows = []
+        for order in orders:
+            quote = None
+            if order.budget is not None or order.final_price is not None:
+                q = order_quote(order_payment_amount(order), client=order.client)
+                quote = {'author_amount': str(q['base_amount']), 'service_fee': str(q['service_fee']),
+                         'client_amount': str(q['base_amount'] + q['service_fee']), 'bank_fee': str(q['acquiring_fee'])}
+            rows.append({'id': order.pk, 'title': order.title, 'status': order.status,
+                'created_at': order.created_at, 'budget': order.budget, 'price_type': order.price_type,
+                'client': {'id': order.client_id, 'username': order.client.username},
+                'expert': {'id': order.expert_id, 'username': order.expert.username} if order.expert_id else None,
+                'agreed_quote': quote, 'paid_amount': str(money(max(Decimal('0'), paid.get(order.pk, Decimal('0')))))})
+        return Response(rows)
 
     @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
     def admin_all_orders(self, request):
         """Получение всех заказов для админки"""
         user = request.user
-        if user.role != 'admin':
+        if user.role not in ['admin', 'director']:
             return Response(
                 {'error': 'Доступно только для администраторов'},
                 status=status.HTTP_403_FORBIDDEN

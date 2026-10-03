@@ -39,6 +39,9 @@ interface PlatformUser {
   test_payments_allowed?: boolean;
   average_rating?: number | string | null;
   date_joined?: string;
+  partner?: { id: number; username: string } | null;
+  vk_id?: number | null;
+  phone?: string | null;
   last_seen?: string | null;
   is_online?: boolean;
   registration_source?: string;
@@ -88,7 +91,7 @@ const displayName = (u: PlatformUser): string =>
 
 const UsersManagement: React.FC = () => {
   const queryClient = useQueryClient();
-  const [roleFilter, setRoleFilter] = useState<string>('expert');
+  const [roleFilter, setRoleFilter] = useState<string>('all');
   const [search, setSearch] = useState<string>('');
   const [editing, setEditing] = useState<PlatformUser | null>(null);
   const [feeMode, setFeeMode] = useState<'platform' | 'zero' | 'custom'>('platform');
@@ -175,6 +178,11 @@ const UsersManagement: React.FC = () => {
   const rows = useMemo(() => data ?? [], [data]);
 
   const columns: ColumnsType<PlatformUser> = [
+    { title: 'ID', dataIndex: 'id', width: 80 },
+    { title: 'Дата регистрации', dataIndex: 'date_joined', width: 180,
+      render: (v?: string) => v ? new Date(v).toLocaleString('ru-RU') : 'Не указана' },
+    { title: 'Партнёр', key: 'partner', width: 180,
+      render: (_: unknown, u: PlatformUser) => u.partner ? <Tag color="purple">@{u.partner.username}</Tag> : <Text type="secondary">Без партнёра</Text> },
     {
       title: 'Пользователь',
       key: 'name',
@@ -216,7 +224,9 @@ const UsersManagement: React.FC = () => {
       responsive: ['md'],
       render: (_: unknown, u: PlatformUser) => (
         <div className={styles.nameCell}>
-          <Text>{u.email || '—'}</Text>
+          <Text>{u.email || 'Не указана'}</Text>
+          {u.phone && <Text type="secondary">{u.phone}</Text>}
+          {u.vk_id && <Text type="secondary">VK ID: {u.vk_id}</Text>}
         </div>
       ),
     },

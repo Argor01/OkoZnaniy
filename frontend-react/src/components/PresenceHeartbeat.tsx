@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CURRENT_USER_KEY } from '@/hooks/queries/useCurrentUser';
 import { API_URL } from '@/config/api';
 
-export const PresenceHeartbeat = () => {
+export const PresenceHeartbeat = (): null => {
   const cache = useQueryClient();
   useEffect(() => {
     let lastSent = 0;

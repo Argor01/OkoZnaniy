@@ -51,6 +51,15 @@ const Login: React.FC = () => {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
+    if (params.get('error') === 'vk_auth_failed') {
+      const reason = params.get('reason');
+      const detail = reason === 'ambiguous_email_use_username'
+        ? 'На эту почту зарегистрировано несколько аккаунтов. Войдите по нику нужного аккаунта.'
+        : reason === 'existing_email_login_required'
+          ? 'Аккаунт с этой почтой уже существует. Войдите по нику или восстановите пароль. Новый аккаунт не создан.'
+          : reason === 'account_inactive' ? 'Аккаунт заблокирован. Обратитесь в поддержку.' : 'Не удалось войти через VK. Попробуйте снова.';
+      message.error({ key: 'vk-auth-error', content: detail, duration: 10 });
+    }
     const tab = params.get('tab');
     if (tab === 'login' || tab === 'register') {
       setActiveTab(tab);
