@@ -241,26 +241,56 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
   }, [isMobile, isTablet, renderAsPage, visible]);
 
   // WebSocket для real-time обновлений чата
+  const currentUserId = useMemo(() => {
+    const profileId = Number((userProfile as { id?: unknown } | undefined)?.id);
+    if (Number.isFinite(profileId) && profileId > 0) return profileId;
+    const rawId = localStorage.getItem('user_id');
+    const parsed = rawId ? Number(rawId) : NaN;
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    try {
+      const raw = localStorage.getItem('user');
+      if (!raw) return 0;
+      const id = Number(JSON.parse(raw)?.id);
+      return Number.isFinite(id) && id > 0 ? id : 0;
+    } catch {
+      return 0;
+    }
+  }, [userProfile]);
+
   const selectedChatIdRef = useRef<number | null>(null);
   selectedChatIdRef.current = selectedChat?.id ?? null;
+  // Buffer our socket echoes until the HTTP response identifies this send.
+  // Matching by text would incorrectly merge identical messages or other tabs.
+  const pendingSendRef = useRef<{ chatId: number; echoes: Map<number, Message> } | null>(null);
 
   const handleNewMessage = useCallback((wsMessage: any) => {
     const currentChatId = selectedChatIdRef.current;
     if (!currentChatId) return;
+    const eventChatId = Number(wsMessage.chat ?? wsMessage.chat_id ?? currentChatId);
+    if (eventChatId !== currentChatId) return;
+    const senderId = Number(wsMessage.sender?.id ?? wsMessage.sender_id);
+    const isMine = currentUserId > 0 && senderId === currentUserId;
 
     // Добавляем новое сообщение в текущий чат
     const newMsg: Message = {
-      id: wsMessage.id,
-      sender: wsMessage.sender || { id: wsMessage.sender_id, username: '', first_name: '', last_name: '' },
-      sender_id: wsMessage.sender?.id,
+      ...wsMessage,
+      id: Number(wsMessage.id),
+      sender: wsMessage.sender || { id: senderId, username: '', first_name: '', last_name: '' },
+      sender_id: senderId,
       text: wsMessage.text,
       message_type: wsMessage.message_type,
       created_at: wsMessage.created_at,
       is_read: wsMessage.is_read,
-      is_mine: false,
+      is_mine: isMine,
       file_name: wsMessage.file_name ?? null,
       file_url: wsMessage.file_url ?? null,
     };
+
+    const pending = pendingSendRef.current;
+    if (isMine && pending?.chatId === currentChatId) {
+      pending.echoes.set(newMsg.id, newMsg);
+      return;
+    }
 
     setSelectedChat((prev) => {
       if (!prev || prev.id !== currentChatId) return prev;
@@ -280,7 +310,7 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
           ...chat,
           last_message: {
             text: wsMessage.text,
-            sender_id: wsMessage.sender?.id,
+            sender_id: senderId,
             created_at: wsMessage.created_at,
             file_name: wsMessage.file_name ?? null,
             file_url: wsMessage.file_url ?? null,
@@ -304,7 +334,7 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
         })
         .catch(() => {});
     }
-  }, [queryClient]);
+  }, [queryClient, currentUserId]);
 
   const { isConnected: wsConnected } = useChatWebSocket(
     selectedChat?.id ?? null,
@@ -1236,21 +1266,7 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
 
   useChatAutoScroll(messagesScrollRef, visible || !!renderAsPage, selectedChat?.id);
 
-    const currentUserId = useMemo(() => {
-    const profileId = Number((userProfile as { id?: unknown } | undefined)?.id);
-    if (Number.isFinite(profileId) && profileId > 0) return profileId;
-    const rawId = localStorage.getItem('user_id');
-    const parsed = rawId ? Number(rawId) : NaN;
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-    try {
-      const raw = localStorage.getItem('user');
-      if (!raw) return 0;
-      const id = Number(JSON.parse(raw)?.id);
-      return Number.isFinite(id) && id > 0 ? id : 0;
-    } catch {
-      return 0;
-    }
-  }, [userProfile]);
+
   
   const isChatInitiator = useMemo(() => {
     if (!selectedChat) return false;
@@ -1925,6 +1941,7 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
   };
 
   const sendMessage = async () => {
+    if (pendingSendRef.current) return;
     if (!hasVisibleMessageContent(messageText) && attachedFiles.length === 0) {
       antMessage.warning('Введите сообщение или прикрепите файл');
       return;
@@ -1946,11 +1963,14 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
       return true;
     });
 
-    const tempId = Date.now();
+    const sendingChatId = selectedChat.id;
+    const pending = { chatId: sendingChatId, echoes: new Map<number, Message>() };
+    pendingSendRef.current = pending;
+    const tempId = -Date.now();
     const optimisticMessage: GroupedMessage = {
       id: tempId,
-      sender: {} as any,
-      sender_id: 0,
+      sender: { id: currentUserId } as Message['sender'],
+      sender_id: currentUserId,
       text: textForFirst || '',
       is_read: false,
       is_mine: true,
@@ -1978,12 +1998,22 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
       if (createdMessages.length > 0) {
         const lastMessage = createdMessages[createdMessages.length - 1];
 
-        setSelectedChat(prev => prev ? {
-          ...prev,
-          messages: prev.messages.map(m =>
-            m.id === tempId ? { ...createdMessages[0], send_status: 'sent' as const } : m
-          ).concat(createdMessages.length > 1 ? createdMessages.slice(1) : [])
-        } : null);
+        setSelectedChat(prev => {
+          if (!prev || prev.id !== sendingChatId) return prev;
+          const confirmed = new Map<number, Message>(pending.echoes);
+          createdMessages.forEach(m => confirmed.set(Number(m.id), {
+            ...m, id: Number(m.id), is_mine: true,
+          }));
+          const messages = prev.messages.filter(m => m.id !== tempId).map(m => {
+            const update = confirmed.get(Number(m.id));
+            if (!update) return m;
+            confirmed.delete(Number(m.id));
+            return { ...update, send_status: 'sent' as const };
+          });
+          messages.push(...confirmed.values());
+          messages.sort((a, b) => Number(a.id) - Number(b.id));
+          return { ...prev, messages };
+        });
 
         setChatList(prev => prev.map(chat =>
           chat.id === selectedChat.id
@@ -2000,7 +2030,9 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
         ));
       }
 
-      const refreshedChat = await loadChatDetail(selectedChat.id);
+      const refreshedChat = selectedChatIdRef.current === sendingChatId
+        ? await loadChatDetail(sendingChatId)
+        : undefined;
 
       if (refreshedChat?.is_frozen) {
         antMessage.warning('Сообщение отклонено: переписка заморожена из-за проверки правил безопасности.');
@@ -2008,17 +2040,17 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
     } catch (error: unknown) {
       logger.error('Ошибка отправки сообщения:', error);
 
-      setSelectedChat(prev => prev ? {
+      setSelectedChat(prev => prev && prev.id === sendingChatId ? {
         ...prev,
         messages: prev.messages.map(m =>
           m.id === tempId ? { ...m, send_status: 'failed' as const } : m
         )
-      } : null);
+      } : prev);
 
       try {
-        await Promise.all([
-          loadChatDetail(selectedChat.id)
-        ]);
+        if (selectedChatIdRef.current === sendingChatId) {
+          await loadChatDetail(sendingChatId);
+        }
       } catch (updateError) {
         logger.error('Ошибка обновления данных чата:', updateError);
       }
@@ -2027,6 +2059,18 @@ const MessageModalNew: React.FC<MessageModalProps> = ({
         antMessage.error(error.frozenReason || error.message);
       }
     } finally {
+      // Preserve other-tab messages and late echoes, without duplicating IDs.
+      const echoes = Array.from(pending.echoes.values());
+      pendingSendRef.current = null;
+      if (echoes.length > 0) {
+        setSelectedChat(prev => {
+          if (!prev || prev.id !== sendingChatId) return prev;
+          const ids = new Set(prev.messages.map(m => Number(m.id)));
+          const missing = echoes.filter(m => !ids.has(Number(m.id)));
+          if (missing.length === 0) return prev;
+          return { ...prev, messages: [...prev.messages, ...missing].sort((a, b) => Number(a.id) - Number(b.id)) };
+        });
+      }
       setSending(false);
     }
   };
