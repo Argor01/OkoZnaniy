@@ -336,6 +336,9 @@ class OrderViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
     def create(self, request, *args, **kwargs):
+        if getattr(request.user, 'role', None) == 'partner' and not request.data.get('on_behalf_of'):
+            return Response({'on_behalf_of': ['Выберите своего клиента или эксперта.']},
+                            status=status.HTTP_400_BAD_REQUEST)
         blocked = _ensure_not_banned_for_contacts(request.user, '\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435')
         if blocked is not None:
             return blocked
@@ -368,13 +371,41 @@ class OrderViewSet(viewsets.ModelViewSet):
             owner = self.request.user
             if target_id is not None:
                 owner = User.objects.select_for_update().filter(pk=target_id, role__in=('client', 'expert'), is_active=True).first()
-                if owner is None or getattr(owner, 'is_banned_for_contacts', False):
+                if (owner is None or getattr(owner, 'is_banned_for_contacts', False)
+                        or (self.request.user.role == 'partner' and owner.partner_id != self.request.user.pk)):
                     raise ValidationError({'on_behalf_of': 'Заказчик недоступен для размещения заказа.'})
             order = serializer.save(client=owner)
             if target_id is not None:
                 AdminActionLog.objects.create(actor=self.request.user, target_user=owner,
                     action='order_created_on_behalf', object_type='order', object_id=str(order.pk),
-                    description='Заказ размещён сотрудником от имени клиента', meta={'client_id': owner.pk})
+                    description='Заказ размещён от имени клиента или эксперта',
+                    meta={'client_id': owner.pk, 'actor_role': self.request.user.role})
+
+    @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
+    def partner_customers(self, request):
+        """Only the authenticated partner's eligible order owners, never the global directory."""
+        if getattr(request.user, 'role', None) != 'partner':
+            raise PermissionDenied('Доступно только партнерам.')
+        from apps.users.models import User
+        from urllib.parse import urlparse
+        users = User.objects.filter(partner_id=request.user.pk, role__in=('client', 'expert'),
+                                    is_active=True, is_banned_for_contacts=False).order_by('username', 'pk')
+        search = (request.query_params.get('search') or '').strip()
+        if search:
+            term = search.lstrip('@#').strip()
+            if 'vk.com/' in term or 'vk.ru/' in term:
+                term = urlparse(term if '://' in term else 'https://' + term).path.strip('/')
+            if not term:
+                return Response([])
+            query = (models.Q(username__icontains=term) | models.Q(email__icontains=term)
+                     | models.Q(first_name__icontains=term) | models.Q(last_name__icontains=term)
+                     | models.Q(phone__icontains=term))
+            numeric = term[2:] if term.startswith('id') else term
+            if numeric.isdigit() and len(numeric) < 19:
+                query |= models.Q(pk=int(numeric)) | models.Q(vk_id=int(numeric))
+                query |= models.Q(socialaccount__provider='vk', socialaccount__uid=numeric)
+            users = users.filter(query).distinct()
+        return Response(list(users.values('id', 'username', 'email', 'phone', 'role', 'is_active')))
 
     @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
     def available(self, request):
@@ -1434,7 +1465,10 @@ class OrderFileViewSet(viewsets.ModelViewSet):
         order = Order.objects.get(id=self.kwargs['order_pk'])
         from apps.admin_panel.models import AdminActionLog
         actor = self.request.user
-        delegated = (getattr(actor, 'role', None) in ('admin', 'director')
+        delegated = (getattr(actor, 'role', None) in ('admin', 'director', 'partner')
+                     and (actor.role != 'partner' or (order.client.partner_id == actor.pk
+                          and order.client.role in ('client', 'expert') and order.client.is_active
+                          and not order.client.is_banned_for_contacts))
                      and order.status == 'new' and order.expert_id is None
                      and serializer.validated_data.get('file_type', 'task') == 'task'
                      and AdminActionLog.objects.filter(actor=actor, action='order_created_on_behalf',

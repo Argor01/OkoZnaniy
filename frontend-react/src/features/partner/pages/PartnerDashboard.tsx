@@ -35,6 +35,7 @@ import { AppFooter } from '@/components/layout/AppFooter';
 import { ThemeToggle } from '@/components/ui';
 import ErrorBoundary from '@/features/common/components/ErrorBoundary';
 import Wallet from '@/features/wallet/pages/Wallet';
+import CreateForClient from '@/features/admin/components/Sections/CreateForClient';
 import '@/styles/modal-overrides.css';
 import { getDisplayUsername } from '@/utils/formatters';
 import './PartnerDashboard.css';
@@ -616,6 +617,12 @@ const PartnerDashboard: React.FC = () => {
           </div>
         </ErrorBoundary>
       ),
+    },
+    {
+      key: 'create_for_client',
+      icon: <FileTextOutlined />,
+      label: 'Размещение заказа',
+      component: <ErrorBoundary><CreateForClient scope="partner" /></ErrorBoundary>,
     },
     {
       key: 'referrals',

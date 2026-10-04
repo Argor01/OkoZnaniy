@@ -174,13 +174,17 @@ class OrderSerializer(serializers.ModelSerializer):
 
     def validate_on_behalf_of(self, value):
         request = self.context.get('request')
-        if not request or getattr(request.user, 'role', None) not in ('admin', 'director'):
+        if not request or getattr(request.user, 'role', None) not in ('admin', 'director', 'partner'):
             raise serializers.ValidationError('Недостаточно прав для размещения от имени клиента.')
         if self.instance is not None:
             raise serializers.ValidationError('Нельзя менять владельца существующего заказа.')
         from apps.users.models import User
-        if not User.objects.filter(pk=value, role__in=('client', 'expert'), is_active=True).exists():
-            raise serializers.ValidationError('Выберите активный аккаунт клиента или эксперта.')
+        targets = User.objects.filter(pk=value, role__in=('client', 'expert'), is_active=True)
+        if request.user.role == 'partner':
+            targets = targets.filter(partner_id=request.user.pk, is_banned_for_contacts=False)
+        if not targets.exists():
+            raise serializers.ValidationError('Выберите доступного клиента или эксперта из своего списка.' if request.user.role == 'partner'
+                                              else 'Выберите активный аккаунт клиента или эксперта.')
         return value
 
     current_delivery_file_ids = serializers.SerializerMethodField()
