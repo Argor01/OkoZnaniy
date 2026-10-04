@@ -4257,6 +4257,14 @@
   overflow-x: hidden;
 }
 
+/* Only the outer message area should scroll vertically. Hidden horizontal
+   overflow made this flex child an independent shrinking vertical scroller. */
+.chatMessagesContent {
+  flex-shrink: 0;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
 .messageRow {
   /* место под вынесенную кнопку закрепа, чтобы она не наезжала на соседа */
   padding-bottom: 20px;
@@ -4468,6 +4476,13 @@
   scroll-behavior: smooth;
   scrollbar-width: thin;
   scrollbar-color: rgba(100, 53, 165, 0.35) transparent;
+}
+
+/* Initial positioning and resize corrections must be immediate. Explicit
+   smooth scrolling (send/search actions) still works through scrollTo. */
+.chatMessages,
+.chatMessagesMobile {
+  scroll-behavior: auto;
 }
 
 /* Refined thin scrollbars (WebKit) */
