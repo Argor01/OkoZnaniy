@@ -367,9 +367,9 @@ class OrderViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             owner = self.request.user
             if target_id is not None:
-                owner = User.objects.select_for_update().filter(pk=target_id, role='client', is_active=True).first()
+                owner = User.objects.select_for_update().filter(pk=target_id, role__in=('client', 'expert'), is_active=True).first()
                 if owner is None or getattr(owner, 'is_banned_for_contacts', False):
-                    raise ValidationError({'on_behalf_of': 'Клиент недоступен для размещения заказа.'})
+                    raise ValidationError({'on_behalf_of': 'Заказчик недоступен для размещения заказа.'})
             order = serializer.save(client=owner)
             if target_id is not None:
                 AdminActionLog.objects.create(actor=self.request.user, target_user=owner,

@@ -37,6 +37,51 @@ class DocumentFixTests(TestCase):
         self.assertTrue(AdminActionLog.objects.filter(actor=self.director,target_user=self.owner,object_id=str(order.pk),action='order_created_on_behalf').exists())
         self.owner.refresh_from_db();self.assertEqual(self.owner.balance,0)
         self.assertEqual(response.data['agreed_quote']['client_amount'],'1375.00')
+    def test_staff_create_for_expert_without_changing_role(self):
+        for actor in (self.admin, self.director):
+            response = self.create(actor, on_behalf_of=self.expert.pk)
+            self.assertEqual(response.status_code, 201, response.data)
+            order = Order.objects.get(pk=response.data['id'])
+            self.assertEqual(order.client_id, self.expert.pk)
+            self.assertIsNone(order.expert_id)
+            self.expert.refresh_from_db()
+            self.assertEqual(self.expert.role, 'expert')
+            self.assertEqual(self.expert.balance, 0)
+            self.assertTrue(AdminActionLog.objects.filter(actor=actor, target_user=self.expert, object_id=str(order.pk), action='order_created_on_behalf').exists())
+            self.api.force_authenticate(self.expert)
+            detail = self.api.get(f'/api/orders/orders/{order.pk}/')
+            self.assertEqual(detail.status_code, 200, detail.data)
+            self.assertTrue(detail.data['available_actions']['can_edit'])
+            self.assertFalse(detail.data['available_actions']['can_bid'])
+            self.api.force_authenticate(actor)
+            upload = self.api.post(f'/api/orders/orders/{order.pk}/files/', {'file': SimpleUploadedFile('task.txt', b'Expert-owned task'), 'file_type': 'task'}, format='multipart')
+            self.assertEqual(upload.status_code, 201, upload.data)
+
+    def test_unavailable_expert_target_rejected(self):
+        for field in ('is_active', 'is_banned_for_contacts'):
+            self.expert.is_active = field != 'is_active'
+            self.expert.is_banned_for_contacts = field == 'is_banned_for_contacts'
+            self.expert.save(update_fields=['is_active', 'is_banned_for_contacts'])
+            response = self.create(on_behalf_of=self.expert.pk)
+            self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_expert_normal_create_unchanged(self):
+        self.api.force_authenticate(self.expert)
+        payload = self.payload(); payload.pop('on_behalf_of')
+        response = self.api.post('/api/orders/orders/', payload, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['client']['id'], self.expert.pk)
+
+    def test_staff_search_finds_exact_expert_email(self):
+        self.expert.email = 'expert-owner@example.test'
+        self.expert.save(update_fields=['email'])
+        for actor in (self.admin, self.director):
+            self.api.force_authenticate(actor)
+            response = self.api.get('/api/users/admin_all_users/', {'role': 'expert', 'search': 'EXPERT-OWNER@example.test'})
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual([row['id'] for row in response.data], [self.expert.pk])
+
     def test_admin_creates_for_client(self):
         response=self.create(self.admin); self.assertEqual(response.status_code,201,response.data)
         self.assertEqual(response.data['client']['id'],self.owner.pk)
@@ -44,9 +89,9 @@ class DocumentFixTests(TestCase):
         for u in (self.owner,self.expert):
             response=self.create(u);self.assertEqual(response.status_code,400,response.data)
         self.assertEqual(Order.objects.count(),0)
-    def test_inactive_or_expert_target_rejected(self):
+    def test_inactive_or_staff_target_rejected(self):
         self.owner.is_active=False;self.owner.save(update_fields=['is_active'])
-        for target in (self.owner.pk,self.expert.pk,999999):
+        for target in (self.owner.pk,self.admin.pk,self.director.pk,999999):
             response=self.create(on_behalf_of=target);self.assertEqual(response.status_code,400,response.data)
     def test_negotiable_order_has_no_fabricated_quote(self):
         response=self.create(price_type='negotiable',budget=None)

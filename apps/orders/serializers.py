@@ -179,8 +179,8 @@ class OrderSerializer(serializers.ModelSerializer):
         if self.instance is not None:
             raise serializers.ValidationError('Нельзя менять владельца существующего заказа.')
         from apps.users.models import User
-        if not User.objects.filter(pk=value, role='client', is_active=True).exists():
-            raise serializers.ValidationError('Выберите активный аккаунт клиента.')
+        if not User.objects.filter(pk=value, role__in=('client', 'expert'), is_active=True).exists():
+            raise serializers.ValidationError('Выберите активный аккаунт клиента или эксперта.')
         return value
 
     current_delivery_file_ids = serializers.SerializerMethodField()
