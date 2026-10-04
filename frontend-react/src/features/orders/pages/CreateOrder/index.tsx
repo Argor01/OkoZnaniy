@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Form, Typography, message, Modal, Radio } from 'antd';
+import { Alert, Form, Typography, message, Modal, Radio } from 'antd';
 import type { UploadFile } from 'antd/es/upload/interface';
 import { InboxOutlined, PlusOutlined, FileOutlined, FilePdfOutlined, FileWordOutlined, FileImageOutlined, FileZipOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -45,6 +45,7 @@ const CreateOrder: React.FC<{ onBehalfOf?: number }> = ({ onBehalfOf }) => {
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [submitLocked, setSubmitLocked] = useState(false);
+  const [publishedOrderId, setPublishedOrderId] = useState<number | null>(null);
   const [newWorkTypeModalVisible, setNewWorkTypeModalVisible] = useState(false);
   const [newSubjectModalVisible, setNewSubjectModalVisible] = useState(false);
   const [newWorkTypeName, setNewWorkTypeName] = useState('');
@@ -103,7 +104,7 @@ const CreateOrder: React.FC<{ onBehalfOf?: number }> = ({ onBehalfOf }) => {
   const createOrderMutation = useMutation({
     mutationFn: (data: CreateOrderRequest) => ordersApi.createOrder(data),
     onSuccess: () => {
-      message.success('Заказ успешно создан!');
+      message.success(onBehalfOf ? 'Заказ опубликован' : 'Заказ успешно создан!');
       // Инвалидируем все связанные с заказами запросы
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['orders-feed'] });
@@ -119,6 +120,7 @@ const CreateOrder: React.FC<{ onBehalfOf?: number }> = ({ onBehalfOf }) => {
         const onFinish = async (values: CreateOrderFormValues) => {
       if (submitGuardRef.current) return;
       lockSubmit();
+      setPublishedOrderId(null);
       try {
         setIsUploading(true);
       
@@ -153,7 +155,16 @@ const CreateOrder: React.FC<{ onBehalfOf?: number }> = ({ onBehalfOf }) => {
       
       const filesToUpload = [...fileList];
       setFileList([]);
-      navigate(`/orders/${createdOrder.id}`, { state: { from: '/orders-feed' } });
+      if (onBehalfOf) {
+        // Delegated creation must not leave the current staff dashboard.
+        form.resetFields();
+        form.setFieldValue('deadline', dayjs().add(7, 'day'));
+        setDeadlineTime({ hours: 12, minutes: 0 });
+        setPriceType('fixed');
+        setPublishedOrderId(createdOrder.id);
+      } else {
+        navigate(`/orders/${createdOrder.id}`, { state: { from: '/orders-feed' } });
+      }
 
       if (filesToUpload.length > 0) {
         void (async () => {
@@ -225,6 +236,14 @@ const CreateOrder: React.FC<{ onBehalfOf?: number }> = ({ onBehalfOf }) => {
 
   return (
     <div className={styles.container}>
+      {onBehalfOf && publishedOrderId !== null && (
+        <Alert
+          type="success"
+          showIcon
+          message="Заказ опубликован"
+          description={`Заказ №${publishedOrderId} создан. Вы остались в своём кабинете.`}
+        />
+      )}
       <AppCard className={styles.card} variant="gradient">
         <div className={styles.header}>
           <Title level={2} className={styles.title}>
