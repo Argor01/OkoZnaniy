@@ -20,7 +20,7 @@ import PendingReviewsCard from '../components/PendingReviewsCard';
 import styles from './UserProfile.module.css';
 import { logger } from '@/utils/logger';
 import { getDisplayUsername, truncateDisplayName } from '@/utils/formatters';
-import { ROUTES } from '@/utils/constants';
+import { ORDER_STATUS_LABELS, ROUTES } from '@/utils/constants';
 
 dayjs.extend(relativeTime);
 dayjs.locale('ru');
@@ -28,6 +28,24 @@ dayjs.locale('ru');
 const { Text, Paragraph } = Typography;
 
 type ReviewFilter = 'all' | 'positive' | 'negative';
+
+interface SharedOrder {
+  id: number;
+  title?: string | null;
+  status: string;
+  budget?: string | number | null;
+  created_at: string;
+  client?: { id: number } | number | null;
+  expert?: { id: number } | number | null;
+}
+
+const sharedStatusColor = (status: string) => {
+  if (status === 'completed') return 'green';
+  if (status === 'new') return 'blue';
+  if (status === 'revision' || status === 'expired') return 'orange';
+  if (status === 'cancelled' || status === 'canceled') return 'default';
+  return 'processing';
+};
 
 const UserProfile: FC = () => {
   const { username } = useParams<{ username: string }>();
@@ -109,6 +127,20 @@ const UserProfile: FC = () => {
     enabled: !!userData?.id && userData?.role === 'expert',
     refetchOnWindowFocus: true,
     refetchInterval: 15000,
+  });
+
+  const isOtherProfile = !!userData?.id && !!currentUser?.id && Number(userData.id) !== Number(currentUser.id);
+
+  const { data: sharedOrders = [], isLoading: sharedOrdersLoading } = useQuery<SharedOrder[]>({
+    queryKey: ['shared-orders', userData?.id, currentUser?.id],
+    queryFn: async () => {
+      const response = await apiClient.get('/orders/orders/shared/', {
+        params: { user_id: userData?.id },
+      });
+      const data = response.data;
+      return Array.isArray(data) ? data : (data?.results || []);
+    },
+    enabled: isOtherProfile,
   });
 
     const profileSpecializations =
@@ -409,6 +441,63 @@ const UserProfile: FC = () => {
                 </SurfaceCard>
               )}
             </div>
+
+            {isOtherProfile && (
+              <Card
+                title={
+                  <div className={styles.reviewsHeader}>
+                    <span>{`Совместные работы (${sharedOrders.length})`}</span>
+                  </div>
+                }
+                className={styles.reviewsCard}
+              >
+                {sharedOrdersLoading ? (
+                  <div className={styles.reviewsLoading}>
+                    <Spin />
+                  </div>
+                ) : sharedOrders.length === 0 ? (
+                  <Empty description="Совместных работ пока нет" />
+                ) : (
+                  <div className={styles.reviewsList}>
+                    {sharedOrders.map((order) => {
+                      const clientId = typeof order.client === 'object' ? order.client?.id : order.client;
+                      const myRole = Number(clientId) === Number(currentUser?.id)
+                        ? 'Вы — заказчик'
+                        : 'Вы — исполнитель';
+                      const budget = Number(order.budget);
+                      return (
+                        <div
+                          key={order.id}
+                          className={`${styles.reviewItem} ${styles.sharedOrderItem}`}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => navigate(`/orders/${order.id}`)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') navigate(`/orders/${order.id}`);
+                          }}
+                        >
+                          <div className={styles.sharedOrderTitleRow}>
+                            <Text strong style={{ fontSize: 15 }}>
+                              {order.title || `Заказ №${order.id}`}
+                            </Text>
+                            <Tag color={sharedStatusColor(order.status)}>
+                              {ORDER_STATUS_LABELS[order.status] || order.status}
+                            </Tag>
+                          </div>
+                          <div className={styles.sharedOrderMeta}>
+                            <span>{myRole}</span>
+                            <span>{dayjs(order.created_at).format('DD.MM.YYYY')}</span>
+                            {Number.isFinite(budget) && budget > 0 && (
+                              <span>{`${budget.toLocaleString('ru-RU')} ₽`}</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+            )}
 
             
             {userData.role === 'expert' && (

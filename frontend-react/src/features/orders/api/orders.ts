@@ -10,12 +10,36 @@ const isDebugEnabled = () =>
 
 export type { Bid, CreateOrderRequest, Order, OrderComment, OrderFile };
 
+/** Списки заказов приходят постранично. Раньше бралась только первая
+ *  страница (10 заказов), из-за чего в «Моих заказах» не было видно остальных. */
+async function fetchAllPages<T>(url: string, params?: Record<string, unknown>): Promise<T[]> {
+  const firstResponse = await apiClient.get(url, { params });
+  const firstData = firstResponse.data;
+  const firstResults = Array.isArray(firstData?.results)
+    ? firstData.results
+    : Array.isArray(firstData)
+      ? firstData
+      : [];
+  const all: T[] = [...firstResults];
+  let nextUrl = firstData?.next ? String(firstData.next) : null;
+  let guard = 0;
+
+  while (nextUrl && guard < 100) {
+    const response = await apiClient.get(nextUrl);
+    const data = response.data;
+    if (!Array.isArray(data?.results)) break;
+    all.push(...data.results);
+    nextUrl = data.next ? String(data.next) : null;
+    guard += 1;
+  }
+
+  return all;
+}
+
 export const ordersApi = {
   
-  getClientOrders: async (params?: { status?: string; ordering?: string; inactive?: string | boolean; include_available?: string }) => {
-    const response = await apiClient.get(API_ENDPOINTS.orders.clientOrders, { params });
-    return response.data;
-  },
+  getClientOrders: async (params?: { status?: string; ordering?: string; inactive?: string | boolean; include_available?: string }) =>
+    fetchAllPages<Order>(API_ENDPOINTS.orders.clientOrders, params),
 
   getClientAvailableOrders: async (clientId: number): Promise<Order[]> => {
     const response = await apiClient.get(API_ENDPOINTS.orders.clientAvailableOrders, {
@@ -52,10 +76,8 @@ export const ordersApi = {
   },
 
   
-  getMyOrders: async (params?: { status?: string; ordering?: string }) => {
-    const response = await apiClient.get(API_ENDPOINTS.orders.clientOrders, { params });
-    return response.data.results || response.data;
-  },
+  getMyOrders: async (params?: { status?: string; ordering?: string }) =>
+    fetchAllPages<Order>(API_ENDPOINTS.orders.clientOrders, params),
 
   
   createOrder: async (data: CreateOrderRequest) => {

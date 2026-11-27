@@ -476,6 +476,42 @@ class OrderViewSet(viewsets.ModelViewSet):
                 'error': 'Произошла ошибка при загрузке заказов. Попробуйте позже.'
             }, status=status.HTTP_200_OK)
 
+    @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated],
+            url_path='shared', url_name='shared')
+    def shared_orders(self, request):
+        """Заказы, в которых участвуют текущий пользователь и заданный.
+
+        Возвращаются только те заказы, где один из них заказчик, а другой —
+        исполнитель. Чужие заказы через этот эндпоинт не раскрываются.
+        """
+        from django.contrib.auth import get_user_model
+
+        me = request.user
+        try:
+            other_id = int(request.query_params.get('user_id'))
+        except (TypeError, ValueError):
+            return Response({'user_id': 'Укажите корректный ID пользователя.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        User = get_user_model()
+        if not User.objects.filter(pk=other_id, is_active=True).exists():
+            return Response({'detail': 'Пользователь не найден.'}, status=status.HTTP_404_NOT_FOUND)
+        if other_id == me.id:
+            return Response([])
+
+        mutual = (
+            (models.Q(client=me) & models.Q(expert_id=other_id)) |
+            (models.Q(expert=me) & models.Q(client_id=other_id))
+        )
+        orders = (
+            Order.objects.filter(mutual)
+            .select_related('client', 'expert', 'subject', 'work_type')
+            .distinct()
+            .order_by('-created_at')[:100]
+        )
+        serializer = AvailableOrderSerializer(orders, many=True, context={'request': request})
+        return Response(serializer.data)
+
     @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
     def client_available_orders(self, request):
         """Заказы клиента, доступные для привязки оффера.

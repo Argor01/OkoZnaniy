@@ -2547,6 +2547,22 @@ const handleOverdueComplaint = async () => {
   // History remains reachable after completion, cancellation and arbitration.
   const activeConversationOrderChats = selectedConversationOrderChats;
 
+  const unreadByOrderId = useMemo(() => {
+    const map = new Map<number, number>();
+    if (!selectedConversationGroup) return map;
+    selectedConversationGroup.chats.forEach((chat) => {
+      const unread = chat.unread_count || 0;
+      if (!unread) return;
+      const directId = toPositiveNumber(chat.order_id ?? chat.order);
+      if (directId) map.set(directId, (map.get(directId) || 0) + unread);
+      (orderIdsByChatId[chat.id] || []).forEach((raw) => {
+        const id = toPositiveNumber(raw);
+        if (id) map.set(id, (map.get(id) || 0) + unread);
+      });
+    });
+    return map;
+  }, [selectedConversationGroup, orderIdsByChatId, toPositiveNumber]);
+
   const tabsOrderIds = useMemo(() => {
     if (!selectedConversationGroup) return [];
 
@@ -2571,7 +2587,13 @@ const handleOverdueComplaint = async () => {
       computedOrderIds.forEach((id) => addOrderId(id, orderStatusById[id]));
     }
 
-    return ids;
+    // Заказы с непрочитанным — в начало: иначе их ищут пролистыванием вкладок,
+    // когда у одного автора много активных заказов.
+    return [...ids].sort((a, b) => {
+      const aUnread = unreadByOrderId.has(a) ? 1 : 0;
+      const bUnread = unreadByOrderId.has(b) ? 1 : 0;
+      return bUnread - aUnread;
+    });
   }, [
     closedOrderStatuses,
     computedOrderIds,
@@ -2581,6 +2603,7 @@ const handleOverdueComplaint = async () => {
     selectedConversationGroup,
     selectedConversationOrderChats,
     toPositiveNumber,
+    unreadByOrderId,
   ]);
 
   const primaryOrderChatId = useMemo(() => {
@@ -2846,7 +2869,15 @@ const handleOverdueComplaint = async () => {
                 };
                 const openConversation = () => {
                   setSupportCenterSelected(false);
-                  if (chat.mainChat?.id) {
+                  const mainUnread = chat.mainChat?.unread_count || 0;
+                  // Непрочитанное обычно лежит в чате конкретного заказа, а не
+                  // в "Основном чате" — открываем его напрямую, без пролистывания.
+                  const unreadOrderChat = mainUnread === 0
+                    ? chat.orderChats.find((oc) => (oc.unread_count || 0) > 0)
+                    : null;
+                  if (unreadOrderChat) {
+                    void loadChatDetail(unreadOrderChat.id);
+                  } else if (chat.mainChat?.id) {
                     void loadChatDetail(chat.mainChat.id);
                   } else {
                     void loadOrCreateChatWithUser(chat.key);
@@ -3150,10 +3181,24 @@ const handleOverdueComplaint = async () => {
                     }
                   }}
                   className={styles.orderTabs}
-                  items={[{ key: 'main', label: 'Основной чат' }, ...tabsOrderIds.map((id) => ({
-                    key: String(id),
-                    label: `Заказ #${id}`,
-                  }))]}
+                  items={[
+                    {
+                      key: 'main',
+                      label: (selectedConversationGroup?.mainChat?.unread_count || 0) > 0
+                        ? <Badge dot className="oko-unread-indicator">Основной чат</Badge>
+                        : 'Основной чат',
+                    },
+                    ...tabsOrderIds.map((id) => {
+                      const unread = unreadByOrderId.get(id) || 0;
+                      const text = `Заказ #${id}`;
+                      return {
+                        key: String(id),
+                        label: unread > 0
+                          ? <Badge dot className="oko-unread-indicator">{text}</Badge>
+                          : text,
+                      };
+                    }),
+                  ]}
                 />
               </div>
               

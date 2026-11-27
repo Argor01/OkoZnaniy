@@ -833,3 +833,8 @@
 :global([data-theme="dark"]) .statCardCenter,
 :global([data-theme="dark"]) .statCardBlock,
 :global([data-theme="dark"]) .reviewItem { background: oklch(25% .018 285); }
+
+.sharedOrderItem { cursor: pointer; }
+.sharedOrderTitleRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sharedOrderMeta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; font-size: 13px; color: var(--text-secondary, #8c8c8c); }
+:global([data-theme="dark"]) .sharedOrderMeta { color: oklch(76% .01 285); }
