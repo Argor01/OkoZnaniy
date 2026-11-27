@@ -49,25 +49,11 @@ def create_partner_earning_on_order_completion(sender, instance, created, **kwar
 
 
 @receiver(post_save, sender=User)
-def create_registration_bonus_for_partner(sender, instance, created, **kwargs):
-    if not created or not instance.partner:
+def update_partner_statistics_on_registration(sender, instance, created, raw=False, **kwargs):
+    """Track new referrals without issuing registration bonuses or money."""
+    if raw or not created or not instance.partner_id:
         return
-
-    partner = instance.partner
-
-    registration_bonus = Decimal('50.00')
-
-    earning = PartnerEarning.objects.create(
-        partner=partner,
-        referral=instance,
-        amount=registration_bonus,
-        commission_rate=Decimal('0.00'),
-        source_amount=registration_bonus,
-        earning_type='registration',
-    )
-
-    _add_pending_balance(partner, earning)
-    update_partner_statistics(partner)
+    update_partner_statistics(instance.partner)
 
 
 def _add_pending_balance(partner, earning):

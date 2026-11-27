@@ -9,7 +9,30 @@ from django.utils import timezone
 from rest_framework.reverse import reverse
 from decimal import Decimal
 
+from apps.knowledge.article_content import clean_article_html
+
 MAX_ORDER_BUDGET = 99_999_999.99
+MAX_ORDER_DESCRIPTION = 200_000
+
+
+def clean_order_description(value, content_format='plain'):
+    """Описание заказа: HTML очищается тем же фильтром, что статьи и готовые работы.
+
+    Обычный текст остаётся нетронутым — в нём сохраняются переводы строк,
+    которые фронтенд отображает как абзацы.
+    """
+    value = value or ''
+    if len(value) > MAX_ORDER_DESCRIPTION:
+        raise serializers.ValidationError(
+            {'description': 'Описание слишком большое: максимум 200 000 символов с разметкой.'}
+        )
+    if content_format == 'html':
+        body, text = clean_article_html(value)
+        if not text.strip():
+            raise serializers.ValidationError({'description': 'Добавьте описание заказа.'})
+        return body
+    return value
+
 
 class OrderFileSerializer(serializers.ModelSerializer):
     uploaded_by = PublicUserProfileSerializer(read_only=True)
@@ -136,7 +159,7 @@ class AvailableOrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = [
-            'id', 'title', 'description', 'budget', 'price_type', 'deadline', 'status', 'created_at',
+            'id', 'title', 'description', 'content_format', 'budget', 'price_type', 'deadline', 'status', 'created_at',
             'subject', 'topic', 'work_type', 'complexity', 'custom_subject', 'custom_work_type',
             'additional_requirements', 'client', 'files', 'responses_count', 'user_has_bid',
             'available_actions'
@@ -174,7 +197,7 @@ class OrderSerializer(serializers.ModelSerializer):
 
     def validate_on_behalf_of(self, value):
         request = self.context.get('request')
-        if not request or getattr(request.user, 'role', None) not in ('admin', 'director', 'partner'):
+        if not request or getattr(request.user, 'role', None) not in ('admin', 'director', 'partner', 'manager'):
             raise serializers.ValidationError('Недостаточно прав для размещения от имени клиента.')
         if self.instance is not None:
             raise serializers.ValidationError('Нельзя менять владельца существующего заказа.')
@@ -182,6 +205,10 @@ class OrderSerializer(serializers.ModelSerializer):
         targets = User.objects.filter(pk=value, role__in=('client', 'expert'), is_active=True)
         if request.user.role == 'partner':
             targets = targets.filter(partner_id=request.user.pk, is_banned_for_contacts=False)
+        if request.user.role == 'manager':
+            from apps.users.agency_registration import eligible_agencies
+            if not eligible_agencies(request.user, value).exists():
+                raise serializers.ValidationError('Выберите своё принятое и зарегистрированное агентство.')
         if not targets.exists():
             raise serializers.ValidationError('Выберите доступного клиента или эксперта из своего списка.' if request.user.role == 'partner'
                                               else 'Выберите активный аккаунт клиента или эксперта.')
@@ -240,7 +267,7 @@ class OrderSerializer(serializers.ModelSerializer):
         model = Order
         fields = [
             'id', 'client', 'expert', 'subject', 'topic', 'work_type', 
-            'complexity', 'title', 'description', 'deadline', 'budget', 'price_type',
+            'complexity', 'title', 'description', 'content_format', 'deadline', 'budget', 'price_type',
             'status', 'created_at', 'updated_at', 'files', 'comments', 'bids',
             'subject_id', 'topic_id', 'work_type_id', 'complexity_id',
             'custom_topic', 'custom_subject', 'custom_work_type', 
@@ -262,7 +289,21 @@ class OrderSerializer(serializers.ModelSerializer):
         logger.info(f"[OrderSerializer] Validating data: {data}")
         logger.info(f"[OrderSerializer] subject type: {type(data.get('subject'))}, value: {data.get('subject')}")
         logger.info(f"[OrderSerializer] work_type type: {type(data.get('work_type'))}, value: {data.get('work_type')}")
-        
+
+        # Форматирование описания сохраняем в виде HTML (абзацы, списки, жирный/курсив).
+        # Формат меняется только вместе с текстом, чтобы старые заказы не были
+        # внезапно переинтерпретированы как HTML.
+        if 'description' in data:
+            fmt = data.get('content_format') or (
+                getattr(self.instance, 'content_format', 'plain') if self.instance else 'plain'
+            )
+            if fmt not in ('plain', 'html'):
+                raise serializers.ValidationError({'content_format': 'Неизвестный формат описания.'})
+            data['description'] = clean_order_description(data['description'], fmt)
+            data['content_format'] = fmt
+        else:
+            data.pop('content_format', None)
+
         # Проверяем, что указан либо предмет из списка, либо произвольный предмет
         if not data.get('subject') and not data.get('custom_subject'):
             raise serializers.ValidationError({

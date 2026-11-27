@@ -27,6 +27,11 @@ services:
       MAX_BOT_TOKEN: ${MAX_BOT_TOKEN}
       VK_BOT_TOKEN: ${VK_BOT_TOKEN}
       VK_GROUP_ID: ${VK_GROUP_ID}
+      VK_ORDER_BOT_ENABLED: ${VK_ORDER_BOT_ENABLED:-False}
+      VK_ORDER_BOT_TOKEN: ${VK_ORDER_BOT_TOKEN}
+      VK_ORDER_BOT_GROUP_ID: ${VK_ORDER_BOT_GROUP_ID}
+      VK_ORDER_BOT_SECRET_KEY: ${VK_ORDER_BOT_SECRET_KEY}
+      VK_ORDER_BOT_SERVER_KEY: ${VK_ORDER_BOT_SERVER_KEY}
       EMAIL_HOST: ${EMAIL_HOST:-smtp.yandex.ru}
       EMAIL_PORT: ${EMAIL_PORT:-587}
       EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
@@ -182,6 +187,25 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       DEBUG: ${DEBUG:-False}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,backend,nginx}
+      PYTHONPATH: /app
+      DJANGO_SETTINGS_MODULE: config.settings
+    networks:
+      - app_network
+
+  vk-order-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.vkorderbot
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      <<: *backend_env
       PYTHONPATH: /app
       DJANGO_SETTINGS_MODULE: config.settings
     networks:

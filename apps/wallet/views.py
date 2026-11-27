@@ -154,9 +154,8 @@ class WalletViewSet(viewsets.ViewSet):
         if receipt_email:
             payment.metadata = {**(payment.metadata or {}), 'receipt_email': receipt_email}
             payment.save(update_fields=['metadata'])
-            if not (request.user.email or '').strip():
-                request.user.email = receipt_email
-                request.user.save(update_fields=['email'])
+            from apps.users.receipt_email import remember_receipt_email
+            remember_receipt_email(request.user, receipt_email)
 
         if _sandbox_topup_allowed(request.user):
             if payment.status != PaymentStatus.COMPLETED:

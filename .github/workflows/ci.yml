@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [dev]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: No secrets in git
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject env files, keys and dumps
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)\.env($|\.)|\.(pem|key|dump|sqlite3)$|\.sql(\.gz)?$' | grep -vE '\.example$' || true)
+          if [ -n "$bad" ]; then
+            echo "These files must not be committed:"; echo "$bad"; exit 1
+          fi
+      - name: Reject common secret patterns
+        run: |
+          if git grep -nE '(ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY|vk1\.a\.[A-Za-z0-9_-]{40,}|live_[A-Za-z0-9_-]{30,})' -- . ':!*.lock' ':!.github' ':(exclude,glob)apps/**/tests*.py'; then
+            echo "Potential secret committed to repository"; exit 1
+          fi
+
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      SECRET_KEY: ci-only-not-secret-ci-only-not-secret-ci-only
+      DEBUG: 'False'
+      DJANGO_ENV: test
+      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      DATABASE_URL: postgresql://postgres:ci@localhost:5432/ci
+      REDIS_URL: redis://localhost:6379/0
+      PAYMENT_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      # Фиктивные: тесты платежей требуют «настроенный» шлюз, в сеть они не ходят
+      YOOKASSA_SHOP_ID: '000000'
+      YOOKASSA_SECRET_KEY: live_ci_dummy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Django checks
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: All tests
+        run: python manage.py test --no-input
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend-react
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend-react/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Lint (пока не блокирует)
+        run: npm run lint
+        continue-on-error: true
+
+  images:
+    name: Docker images
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose and build
+        run: |
+          cp .env.example .env
+          docker compose config -q
+          docker compose build backend frontend max-bot vk-order-bot

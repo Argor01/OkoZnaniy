@@ -27,10 +27,10 @@ def validate_manager(partner, raw_id):
     if raw_id is None:
         return None
     if isinstance(raw_id, bool) or not re.fullmatch(r'[1-9][0-9]*', str(raw_id)):
-        raise ValidationError({'partner_manager_id': 'Укажите администратора из списка.'})
-    manager = User.objects.filter(pk=int(raw_id), role='admin', is_active=True).first()
+        raise ValidationError({'partner_manager_id': 'Укажите менеджера из списка.'})
+    manager = User.objects.filter(pk=int(raw_id), role='manager', is_active=True).first()
     if manager is None:
-        raise ValidationError({'partner_manager_id': 'Выберите активного пользователя с ролью администратора.'})
+        raise ValidationError({'partner_manager_id': 'Выберите активного пользователя с ролью менеджера.'})
     return manager
 
 
@@ -59,10 +59,12 @@ def period_bounds(params):
     return lower, upper
 
 
-def partner_rows(view, request):
+def partner_rows(view, request, partners_queryset=None):
     lower, upper = period_bounds(request.query_params)
-    partners = list(User.objects.filter(role='partner').select_related('partner_manager').order_by('-date_joined'))
-    earnings = PartnerEarning.objects.filter(partner__role='partner')
+    if partners_queryset is None:
+        partners_queryset = User.objects.filter(role='partner')
+    partners = list(partners_queryset.select_related('partner_manager').order_by('-date_joined', '-pk'))
+    earnings = PartnerEarning.objects.filter(partner_id__in=[p.pk for p in partners])
     if lower is not None:
         earnings = earnings.filter(created_at__gte=lower)
     if upper is not None:

@@ -1,3 +1,4 @@
+import { articleText } from '../components/articleContent';
 import React, { useState } from 'react';
 import { Typography, Input, Select, Tag, Empty, Spin, Card, Button, Modal, message } from 'antd';
 import {
@@ -207,7 +208,7 @@ const ArticlesFeed: React.FC = () => {
                 )}
               </div>
               <div className={styles.articleDescription}>
-                {article.description}
+                {articleText(article.description, article.content_format)}
               </div>
               <div className={styles.articleTags}>
                 {article.work_type && (

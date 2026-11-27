@@ -15,7 +15,8 @@ import styles from './CreateArticle.module.css';
 import {useSubjects, useWorkTypes } from '@/hooks/queries';
 
 const { Title } = Typography;
-const { TextArea } = Input;
+import ArticleEditor from '../components/ArticleEditor';
+import { articleText, cleanArticleHtml } from '../components/articleContent';
 
 const CreateArticle: React.FC = () => {
   const navigate = useNavigate();
@@ -27,6 +28,7 @@ const CreateArticle: React.FC = () => {
   const [subject, setSubject] = useState<string | undefined>();
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
 
   const {data: workTypes = []} = useWorkTypes();
 
@@ -42,11 +44,12 @@ const CreateArticle: React.FC = () => {
   };
 
   const handleSubmit = async () => {
+    if (imageUploading) { message.warning('Дождитесь загрузки изображения.'); return; }
     if (!title.trim()) {
       message.error('Укажите название статьи');
       return;
     }
-    if (!description.trim()) {
+    if (!articleText(description, 'html').trim()) {
       message.error('Укажите описание статьи');
       return;
     }
@@ -55,7 +58,8 @@ const CreateArticle: React.FC = () => {
     try {
       const formData = new FormData();
       formData.append('title', title.trim());
-      formData.append('description', description.trim());
+      formData.append('description', cleanArticleHtml(description));
+      formData.append('content_format', 'html');
       if (workType) formData.append('work_type', workType);
       if (subject) formData.append('subject', subject);
       files.forEach((f) => formData.append('files', f));
@@ -92,6 +96,7 @@ const CreateArticle: React.FC = () => {
             </label>
             <Input
               size="large"
+              aria-label="Название статьи"
               placeholder="Введите название статьи"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -148,15 +153,7 @@ const CreateArticle: React.FC = () => {
           </div>
 
           <div>
-            <label className={`${styles.label} ${styles.required}`}>
-              Описание статьи
-            </label>
-            <TextArea
-              placeholder="Напишите содержание статьи..."
-              rows={10}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
+            <ArticleEditor value={description} onChange={setDescription} disabled={submitting} onUploadingChange={setImageUploading} />
           </div>
 
           <div>
@@ -197,6 +194,7 @@ const CreateArticle: React.FC = () => {
               type="primary"
               size="large"
               loading={submitting}
+              disabled={imageUploading}
               onClick={handleSubmit}
             >
               Опубликовать

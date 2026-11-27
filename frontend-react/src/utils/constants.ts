@@ -84,6 +84,7 @@ export const USER_ROLES = {
   CLIENT: 'client',
   EXPERT: 'expert',
   PARTNER: 'partner',
+  MANAGER: 'manager',
   ADMIN: 'admin',
   DIRECTOR: 'director',
   ARBITRATOR: 'arbitrator',
@@ -93,6 +94,7 @@ export const ROUTES = {
   home: '/',
   login: '/login',
   dashboard: '/dashboard',
+  manager: { root: '/manager' },
   messages: '/messages',
   auth: {
     googleCallback: '/auth/google/callback',

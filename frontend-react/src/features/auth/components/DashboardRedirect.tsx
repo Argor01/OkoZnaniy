@@ -28,6 +28,7 @@ export const DashboardRedirect: React.FC = () => {
 
   const role = userProfile?.role ?? '';
 
+  if (role === 'manager') return <Navigate to={ROUTES.manager.root} replace />;
   if (role === 'partner') return <Navigate to={ROUTES.partner.root} replace />;
   if (role === 'admin') return <Navigate to={ROUTES.admin.dashboard} replace />;
   if (role === 'director') return <Navigate to={ROUTES.admin.directorDashboard} replace />;

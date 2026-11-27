@@ -268,9 +268,18 @@ class ArticleViewSet(viewsets.ModelViewSet):
     def get_serializer_class(self):
         if self.action == "list":
             return ArticleListSerializer
-        elif self.action == "create":
+        elif self.action in {"create", "update", "partial_update"}:
             return ArticleCreateSerializer
         return ArticleDetailSerializer
+
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated], url_path='upload-image')
+    def upload_image(self, request):
+        from .article_images import prepare_article_image
+        from django.core.files.storage import default_storage
+        from uuid import uuid4
+        content, extension = prepare_article_image(request.FILES.get('image'))
+        name = default_storage.save(f'knowledge/article-images/{request.user.pk}/{uuid4().hex}.{extension}', content)
+        return Response({'url': default_storage.url(name)}, status=status.HTTP_201_CREATED)
 
     def perform_create(self, serializer):
         article = serializer.save(author=self.request.user)
@@ -282,6 +291,12 @@ class ArticleViewSet(viewsets.ModelViewSet):
                 original_name=f.name,
                 file_size=f.size,
             )
+
+    def perform_update(self, serializer):
+        from rest_framework.exceptions import PermissionDenied
+        if serializer.instance.author_id != self.request.user.pk and not self.request.user.is_staff:
+            raise PermissionDenied('Вы можете изменять только свои статьи.')
+        serializer.save()
 
     def destroy(self, request, *args, **kwargs):
         article = self.get_object()
@@ -414,6 +429,7 @@ class ArticleViewSet(viewsets.ModelViewSet):
         ArticleDeletion.objects.create(
             article_title=article.title,
             article_description=article.description,
+            article_content_format=article.content_format,
             article_work_type=article.work_type,
             article_subject=article.subject,
             author=article.author,
@@ -472,6 +488,7 @@ class ArticleViewSet(viewsets.ModelViewSet):
             article = Article.objects.create(
                 title=deletion.article_title,
                 description=deletion.article_description,
+                content_format=deletion.article_content_format,
                 work_type=deletion.article_work_type,
                 subject=deletion.article_subject,
                 author=deletion.author,

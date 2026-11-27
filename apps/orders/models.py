@@ -114,6 +114,13 @@ class Order(models.Model):
         null=True,
         blank=True
     )
+    content_format = models.CharField(
+        'Формат описания',
+        max_length=10,
+        choices=[('plain', 'Обычный текст'), ('html', 'Форматированный текст')],
+        default='plain',
+        db_default='plain',
+    )
     additional_requirements = models.JSONField(
         verbose_name="Дополнительные требования",
         null=True,

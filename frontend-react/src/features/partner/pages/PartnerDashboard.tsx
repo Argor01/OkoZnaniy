@@ -224,7 +224,7 @@ const ReferralProgram: React.FC<{ data: PartnerDashboardData }> = ({ data }) => 
           </Button>
           <Paragraph type="secondary">
             Поделитесь реферальной ссылкой с друзьями и получайте {partnerInfo.commission_rate}% 
-            с каждого их заказа. Вы также получаете бонус за регистрацию новых пользователей.
+            с каждого их заказа.
           </Paragraph>
         </Space>
       </Card>

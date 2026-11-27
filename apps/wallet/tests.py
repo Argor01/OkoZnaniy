@@ -109,7 +109,7 @@ class WalletSandboxTests(TestCase):
 
 @override_settings(SECURE_SSL_REDIRECT=False)
 class PartnerReferralFinanceTests(TestCase):
-    def test_registration_with_referral_code_creates_partner_bonus(self):
+    def test_registration_with_referral_code_does_not_create_bonus(self):
         partner = User.objects.create_user(
             username='ref_partner',
             email='ref_partner@example.com',
@@ -127,17 +127,13 @@ class PartnerReferralFinanceTests(TestCase):
 
         self.assertTrue(serializer.is_valid(), serializer.errors)
         referred_client = serializer.save()
-        bonus = PartnerEarning.objects.get(
-            partner=partner,
-            referral=referred_client,
-            earning_type='registration',
-        )
-
-        self.assertEqual(bonus.amount, Decimal('50.00'))
-        self.assertEqual(bonus.source_amount, Decimal('50.00'))
+        self.assertFalse(PartnerEarning.objects.filter(
+            partner=partner, referral=referred_client, earning_type='registration',
+        ).exists())
         partner.refresh_from_db()
         self.assertEqual(partner.total_referrals, 1)
-        self.assertEqual(partner.total_earnings, Decimal('50.00'))
+        self.assertEqual(partner.total_earnings, Decimal('0.00'))
+        self.assertEqual(partner.pending_balance, Decimal('0.00'))
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)

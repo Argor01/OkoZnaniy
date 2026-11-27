@@ -23,7 +23,7 @@ class AccountSecurityTests(TestCase):
         return User.objects.create_user(username=name, email=name+'@example.test', password=self.old, role=role, **kwargs)
 
     def test_password_change_for_every_role(self):
-        for role in ['client', 'expert', 'partner', 'admin', 'director']:
+        for role in ['client', 'expert', 'partner', 'admin', 'director', 'manager']:
             with self.subTest(role=role):
                 cache.clear()
                 user = self.user(role)
@@ -52,7 +52,7 @@ class AccountSecurityTests(TestCase):
     @patch('apps.users.account_security.send_password_reset_code', return_value=True)
     def test_recovery_for_every_role_is_self_only(self, mail):
         other = self.user(name='other')
-        for role in ['client', 'expert', 'partner', 'admin', 'director']:
+        for role in ['client', 'expert', 'partner', 'admin', 'director', 'manager']:
             with self.subTest(role=role):
                 cache.clear(); user = self.user(role); self.api.force_authenticate(user)
                 response = self.api.post('/api/users/password/recovery/', {'email': other.email})
@@ -96,12 +96,13 @@ class AccountSecurityTests(TestCase):
 
     @patch('apps.users.account_security.send_password_reset_code', return_value=True)
     def test_inactive_and_ambiguous_users_receive_no_code(self, mail):
+        from django.db import IntegrityError, transaction
         first = self.user(name='first'); second = self.user(name='second')
-        second.email = first.email; second.save(update_fields=['email'])
-        response = self.api.post('/api/users/reset-password/', {'email': first.email})
-        self.assertEqual(response.status_code, 200); mail.assert_not_called()
+        second.email = first.email
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            second.save(update_fields=['email'])
+        second.is_active = False; second.save(update_fields=['email', 'is_active'])
         first.is_active = False; first.save(update_fields=['is_active'])
-        second.is_active = False; second.save(update_fields=['is_active'])
         response = self.api.post('/api/users/reset-password/', {'email': first.email})
         self.assertEqual(response.status_code, 200); mail.assert_not_called()
 
@@ -125,14 +126,14 @@ class AccountSecurityTests(TestCase):
         partner.refresh_from_db(); self.assertIsNone(partner.partner_manager_id); self.assertEqual(partner.first_name, '')
 
     def test_director_can_assign_and_admin_can_read(self):
-        director = self.user('director'); admin = self.user('admin'); partner = self.user('partner')
+        director = self.user('director'); admin = self.user('admin'); manager = self.user('manager'); partner = self.user('partner')
         self.api.force_authenticate(director)
-        response = self.api.patch(f'/api/users/{partner.pk}/admin_update_partner/', {'partner_manager_id': admin.pk}, format='json')
+        response = self.api.patch(f'/api/users/{partner.pk}/admin_update_partner/', {'partner_manager_id': manager.pk}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         director_rows = self.api.get('/api/director/partners/'); self.assertEqual(director_rows.status_code, 200)
-        self.assertEqual(director_rows.data[0]['manager']['id'], admin.pk)
+        self.assertEqual(director_rows.data[0]['manager']['id'], manager.pk)
         self.api.force_authenticate(admin); rows = self.api.get('/api/users/admin_partners/')
-        self.assertEqual(rows.data[0]['manager']['id'], admin.pk)
+        self.assertEqual(rows.data[0]['manager']['id'], manager.pk)
 
     def test_director_totals_do_not_multiply_with_referrals(self):
         director = self.user('director'); partner = self.user('partner')

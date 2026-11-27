@@ -1,5 +1,6 @@
 import React from 'react';
-import DOMPurify from 'dompurify';
+import ArticleBody from '@/features/knowledge/components/ArticleBody';
+import { shopDescriptionHtml } from '@/features/shop/utils/description';
 import { Tag, Space, Typography, Rate, Popconfirm, Avatar, Tooltip } from 'antd';
 import { EyeOutlined, ShoppingCartOutlined, DeleteOutlined, UserOutlined, DownloadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -89,10 +90,13 @@ const WorkCard: React.FC<WorkCardProps> = ({ work, onView, onPurchase, onDownloa
         {work.title}
       </Title>
 
-      <div
-        className={styles.description}
-        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(work.description || '') }}
-      />
+      {work.description && (
+        <ArticleBody
+          className={styles.description}
+          value={shopDescriptionHtml(work.description, work.content_format)}
+          format="html"
+        />
+      )}
 
       {work.author && (
         <div className={styles.author}>

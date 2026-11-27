@@ -15,7 +15,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.wallet.services import InsufficientFunds, WalletService
 from .models import FavoriteWork, Purchase, ReadyWork, ReadyWorkFile
-from .serializers import CreateReadyWorkSerializer, PurchaseSerializer, ReadyWorkSerializer
+from .serializers import CreateReadyWorkSerializer, PurchaseSerializer, ReadyWorkSerializer, UpdateReadyWorkSerializer
 
 from apps.wallet.policy import GUARANTEE_DAYS, order_quote
 
@@ -33,11 +33,20 @@ class ReadyWorkViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        queryset = ReadyWork.objects.filter(
-            is_active=True,
-            moderation_status=ReadyWork.ModerationStatus.APPROVED,
-        ).select_related('subject', 'work_type', 'author').order_by('-created_at')
         user = self.request.user
+        queryset = ReadyWork.objects.all()
+        public = Q(is_active=True, moderation_status=ReadyWork.ModerationStatus.APPROVED)
+        if self.action in ('update', 'partial_update', 'destroy'):
+            if not user.is_authenticated:
+                return queryset.none()
+            if not user.is_staff:
+                queryset = queryset.filter(author=user)
+        elif self.action == 'retrieve' and user.is_authenticated:
+            if not user.is_staff:
+                queryset = queryset.filter(public | Q(author=user))
+        else:
+            queryset = queryset.filter(public)
+        queryset = queryset.select_related('subject', 'work_type', 'author').order_by('-created_at')
 
         if user.is_authenticated:
             queryset = queryset.annotate(
@@ -75,6 +84,8 @@ class ReadyWorkViewSet(viewsets.ModelViewSet):
     def get_serializer_class(self):
         if self.action == 'create':
             return CreateReadyWorkSerializer
+        if self.action in ('update', 'partial_update'):
+            return UpdateReadyWorkSerializer
         return ReadyWorkSerializer
 
     def get_permissions(self):
@@ -83,6 +94,17 @@ class ReadyWorkViewSet(viewsets.ModelViewSet):
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [permissions.IsAuthenticated()]
         return super().get_permissions()
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        accessible = self.get_object()
+        # Lock the plain row, not the aggregate queryset used by the storefront.
+        work = ReadyWork.objects.select_for_update().get(pk=accessible.pk)
+        serializer = self.get_serializer(work, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        work = serializer.save()
+        return Response(ReadyWorkSerializer(work, context=self.get_serializer_context()).data)
 
     def destroy(self, request, *args, **kwargs):
         work = self.get_object()
@@ -157,7 +179,11 @@ class ReadyWorkViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def purchase(self, request, pk=None):
-        work = self.get_object()
+        visible = self.get_object()
+        work = get_object_or_404(
+            ReadyWork.objects.select_for_update(), pk=visible.pk,
+            is_active=True, moderation_status=ReadyWork.ModerationStatus.APPROVED,
+        )
 
         if work.author == request.user:
             return Response({'error': 'Нельзя купить собственную работу'}, status=status.HTTP_400_BAD_REQUEST)

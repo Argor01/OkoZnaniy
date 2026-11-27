@@ -1,0 +1,25 @@
+.modal :global(.ant-modal-content) { max-height: min(92vh, 940px); display: flex; flex-direction: column; }
+.modal :global(.ant-modal-body) { min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.modal :global(.ant-modal-footer) { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.modal :global(.ant-modal-footer .ant-btn) { margin-inline-start: 0 !important; min-height: 44px; white-space: normal; height: auto; }
+.summary { margin-bottom: 16px; }
+.form { margin-top: 20px; }
+.form :global(.ant-input), .form :global(.ant-select-selector) { min-height: 44px; }
+.form :global(.ant-form-item-extra) { color: var(--color-text-base, #2c2c2b); font-size: 14px; }
+.alert { margin-top: 16px; }
+.blockers { padding-left: 20px; margin: 0; }
+.blockers li + li { margin-top: 8px; }
+.note { margin-top: 16px; color: var(--color-text-base, #2c2c2b); font-size: 14px; }
+.loading { padding: 40px 16px; text-align: center; }
+.history { display: grid; gap: 16px; }
+.historyEntry { border: 1px solid var(--color-border-base, #e6e5e3); border-radius: 8px; padding: 16px; overflow-wrap: anywhere; }
+.historyEntry p { margin: 8px 0 0; }
+@media (max-width: 600px) { .modal :global(.ant-modal-footer .ant-btn) { flex: 1 1 100%; } }
+
+/* Keep this confirmation bounded despite the cabinet's global modal overrides. */
+:global(body .ant-modal-root .ant-modal-wrap) .modal :global(.ant-modal-content) { max-height: min(92dvh, 940px) !important; height: auto !important; overflow: hidden; }
+:global([data-theme="dark"]) .form input[type="datetime-local"] { color-scheme: dark; }
+@media (max-width: 600px) {
+  :global(body .ant-modal-root .ant-modal-wrap) .modal :global(.ant-modal-footer) { display: flex !important; flex-direction: column !important; gap: 8px !important; }
+  :global(body .ant-modal-root .ant-modal-wrap) .modal :global(.ant-modal-footer .ant-btn) { width: 100% !important; flex: 0 0 auto !important; min-height: 44px !important; }
+}

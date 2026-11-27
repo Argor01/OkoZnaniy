@@ -46,6 +46,7 @@ export interface PurchasedWork {
   workTypeId: number;
   title: string;
   description: string;
+  content_format?: 'plain' | 'html';
   price: number;
   purchaseDate: string;
   isDownloaded: boolean;

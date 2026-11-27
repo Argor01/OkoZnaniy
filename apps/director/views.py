@@ -499,7 +499,7 @@ class DirectorPersonnelViewSet(viewsets.ModelViewSet):
             alphabet = string.ascii_letters + string.digits + '!@#$%^&*'
             password = ''.join(secrets.choice(alphabet) for _ in range(12))
 
-        allowed_roles = {'admin', 'arbitrator', 'partner', 'expert'}
+        allowed_roles = {'admin', 'arbitrator', 'partner', 'expert', 'manager'}
         if role not in allowed_roles:
             return Response({'detail': 'Недопустимая роль'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1454,7 +1454,7 @@ class DirectorStatisticsViewSet(viewsets.ViewSet):
         start, end = self._client_stats_period(request)
 
         clients = User.objects.filter(role='client')
-        orders = Order.objects.filter(client__role='client')
+        orders = Order.objects.all()
         if start:
             clients = clients.filter(date_joined__gte=start)
             orders = orders.filter(created_at__gte=start)
@@ -1462,18 +1462,22 @@ class DirectorStatisticsViewSet(viewsets.ViewSet):
             clients = clients.filter(date_joined__lte=end)
             orders = orders.filter(created_at__lte=end)
 
+        # Конверсия: одна и та же группа клиентов в числителе и знаменателе.
+        # Общее число заказов соответствует таблице «Заказы», независимо от роли.
+        client_orders = orders.filter(client__role='client')
+        cohort_with_orders = clients.filter(pk__in=orders.values('client_id'))
         registered_clients = clients.count()
-        clients_with_orders = orders.values('client_id').distinct().count()
+        clients_with_orders = cohort_with_orders.count()
         total_orders = orders.count()
         completed_orders = orders.filter(status='completed').count()
-        cancelled_orders = orders.filter(status__in=['cancelled', 'expired']).count()
+        cancelled_orders = orders.filter(status__in=['cancelled', 'canceled', 'expired']).count()
 
         average_order_value = orders.aggregate(avg=Avg('final_price'))['avg']
         average_completed_order_value = (
             orders.filter(status='completed').aggregate(avg=Avg('final_price'))['avg']
         )
 
-        clients_without_orders = max(registered_clients - clients_with_orders, 0)
+        clients_without_orders = registered_clients - clients_with_orders
         conversion_rate = (
             round((clients_with_orders / registered_clients) * 100, 2)
             if registered_clients
@@ -1486,6 +1490,8 @@ class DirectorStatisticsViewSet(viewsets.ViewSet):
             'clients_without_orders': clients_without_orders,
             'conversion_rate': conversion_rate,
             'total_orders': total_orders,
+            'client_orders': client_orders.count(),
+            'ordering_clients': client_orders.values('client_id').distinct().count(),
             'completed_orders': completed_orders,
             'cancelled_orders': cancelled_orders,
             'average_order_value': round(float(average_order_value), 2) if average_order_value is not None else None,

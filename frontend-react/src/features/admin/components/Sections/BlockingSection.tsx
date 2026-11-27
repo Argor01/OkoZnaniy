@@ -1,3 +1,4 @@
+import { matchesUserSearch } from '@/utils/userSearch';
 import React, { useState } from 'react';
 import { Table, Button, Space, Tag, Modal, message, Tooltip, Input, Form, Select, Card, Typography, DatePicker } from 'antd';
 import { LockOutlined, UnlockOutlined, EyeOutlined } from '@ant-design/icons';
@@ -40,11 +41,7 @@ export const BlockingTable: React.FC<BlockingTableProps> = ({
       return false;
     }
     
-    const searchLower = searchText.toLowerCase();
-    const matchesSearch = 
-      (user.username || '').toLowerCase().includes(searchLower) ||
-      (user.email || '').toLowerCase().includes(searchLower) ||
-      `${user.first_name || ''} ${user.last_name || ''}`.toLowerCase().includes(searchLower);
+    const matchesSearch = matchesUserSearch(user, searchText);
     
     const matchesRole = roleFilter === 'all' || user.role === roleFilter;
     
@@ -120,6 +117,9 @@ export const BlockingTable: React.FC<BlockingTableProps> = ({
         <Space>
           <div>
             <div><strong>{truncateDisplayName(record.username)}</strong></div>
+            {record.display_username && record.display_username !== record.username && (
+              <div><Text type="secondary">@{record.display_username}</Text></div>
+            )}
             <Text type="secondary">
               {truncateDisplayName(`${record.first_name || ''} ${record.last_name || ''}`.trim())}
             </Text>
@@ -202,7 +202,7 @@ export const BlockingTable: React.FC<BlockingTableProps> = ({
         
         <div className={styles.blockedUsersFiltersRow}>
           <Search
-            placeholder="Поиск по имени, email или username"
+            placeholder="user2972, @user2972, 2972, имя или email"
             allowClear
             className={styles.blockedUsersSearch}
             value={searchText}

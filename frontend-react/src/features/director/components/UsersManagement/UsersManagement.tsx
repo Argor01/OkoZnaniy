@@ -28,6 +28,7 @@ const { Option } = Select;
 interface PlatformUser {
   id: number;
   username: string;
+  display_username?: string | null;
   first_name: string;
   last_name: string;
   email: string | null;
@@ -191,7 +192,7 @@ const UsersManagement: React.FC = () => {
       render: (_: unknown, u: PlatformUser) => (
         <div className={styles.nameCell}>
           <Text strong>{displayName(u)}</Text>
-          <Text type="secondary" className={styles.username}>@{u.username}</Text>
+          <Text type="secondary" className={styles.username}>@{u.display_username || u.username}</Text>
         </div>
       ),
     },

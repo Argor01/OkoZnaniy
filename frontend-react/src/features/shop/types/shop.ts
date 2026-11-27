@@ -24,6 +24,7 @@ export interface Work {
   id: number;
   title: string;
   description: string;
+  content_format?: 'plain' | 'html';
   price: number;
   category?: string;
   subject: number;
@@ -51,6 +52,7 @@ export interface Work {
 export interface CreateWorkPayload {
   title: string;
   description: string;
+  content_format?: 'plain' | 'html';
   price: number;
   subject: string;
   work_type: string;

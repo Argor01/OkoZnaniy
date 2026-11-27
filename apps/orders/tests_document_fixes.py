@@ -130,7 +130,7 @@ class DocumentFixTests(TestCase):
             row=next(x for x in response.data if x['id']==self.owner.pk)
             self.assertIn('partner',row);self.assertIn('date_joined',row)
     def test_ambiguous_email_never_picks_first(self):
-        User.objects.create_user(username='doc_duplicate',email='OWNER@example.test',password='Other123!')
+        User.objects.create_user(username='doc_duplicate',email='OWNER@example.test',password='Other123!',is_active=False)
         self.assertIsNone(authenticate(username='owner@example.test',password='Test123!'))
         self.assertEqual(authenticate(username='doc_client',password='Test123!').pk,self.owner.pk)
         with self.assertRaises(AuthenticationFailed):
@@ -158,7 +158,7 @@ class DocumentFixTests(TestCase):
         self.assertEqual(User.objects.count(),before);self.assertFalse(SocialAccount.objects.filter(uid='909091').exists())
     def test_vk_existing_social_identity_wins_over_email(self):
         SocialAccount.objects.create(user=self.owner,provider='vk',uid='909092')
-        User.objects.create_user(username='other_duplicate',email=self.owner.email)
+        User.objects.create_user(username='other_duplicate',email=self.owner.email,is_active=False)
         response=self.vk({'user_id':'909092','email':self.owner.email})
         self.assertIn('google-callback?code=',response.url)
         self.owner.refresh_from_db();self.assertEqual(self.owner.vk_id,909092)
@@ -176,7 +176,7 @@ class DocumentFixTests(TestCase):
         self.assertEqual(partner.referrals.count(),1)
         self.vk(profile,'nonexistent')
         user.refresh_from_db();self.assertEqual(user.partner_id,partner.pk)
-        self.assertEqual(partner.earnings.filter(referral=user,earning_type='registration').count(),1)
+        self.assertEqual(partner.earnings.filter(referral=user,earning_type='registration').count(),0)
     def test_vk_no_referral_does_not_change_existing_account(self):
         SocialAccount.objects.create(user=self.owner,provider='vk',uid='909095')
         partner=User.objects.create_user(username='doc_partner2',role='partner')

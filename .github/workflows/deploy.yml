@@ -1,65 +1,47 @@
-name: Staging and Production Deploy
+name: Deploy production
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: production-deploy
   cancel-in-progress: false
 
-permissions:
-  contents: read
-
 jobs:
-  quality-gate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Validate Compose and build artifacts
-        run: |
-          docker compose config -q
-          docker compose build backend frontend
-
-  staging:
-    needs: quality-gate
-    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
-    runs-on: ubuntu-latest
-    environment: staging
-    steps:
-      - name: Run isolated staging acceptance on server
-        uses: appleboy/ssh-action@v1.2.2
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          script_stop: true
-          script: |
-            cd /root/OkoZnaniy
-            git fetch origin main
-            git checkout main
-            git reset --hard origin/main
-            ./scripts/staging_deploy.sh
+  ci:
+    uses: ./.github/workflows/ci.yml
 
   production:
-    needs: staging
-    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+    needs: ci
+    if: ${{ vars.DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    environment: production
+    timeout-minutes: 30
+    # В настройках репозитория у окружения production включите Required reviewers
+    environment:
+      name: production
+      url: https://okoznaniy.ru
     steps:
-      - name: Deploy production after staging passed
-        uses: appleboy/ssh-action@v1.2.2
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          script_stop: true
-          script: |
-            cd /root/OkoZnaniy
-            git fetch origin main
-            git checkout main
-            git reset --hard origin/main
-            docker compose build backend celery frontend max-bot
-            docker compose up -d backend celery frontend nginx max-bot
-            ./scripts/post_deploy_check.sh
+      - name: Prepare SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy this commit
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_NAME: ${{ secrets.DEPLOY_USER }}
+        # Ключ ограничен на сервере одной командой, передаётся только SHA
+        run: ssh -i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "$GITHUB_SHA"
+      - name: Check site from outside
+        run: |
+          for path in / /api/health/; do
+            curl -fsS --retry 5 --retry-delay 5 --max-time 20 -o /dev/null "https://okoznaniy.ru$path"
+          done

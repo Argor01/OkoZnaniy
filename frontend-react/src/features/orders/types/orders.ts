@@ -88,6 +88,7 @@ export interface OrderAvailableActions {
 }
 
 export interface Order {
+  partner?: { id: number; username: string; display_username?: string; first_name?: string; last_name?: string } | null;
   agreed_quote?: { author_amount: string; service_fee: string; client_amount: string; bank_fee: string } | null;
   paid_amount?: string | null;
   remaining_payment?: string | null;
@@ -97,6 +98,7 @@ export interface Order {
   id: number;
   title: string;
   description: string;
+  content_format?: 'plain' | 'html';
   budget: string | number;
   price_type?: 'fixed' | 'negotiable';
   deadline: string;
@@ -141,6 +143,7 @@ export interface CreateOrderRequest {
   on_behalf_of?: number;
   title: string;
   description: string;
+  content_format?: 'plain' | 'html';
   deadline: string;
   subject_id: number;
   custom_topic: string;

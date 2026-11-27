@@ -29,6 +29,8 @@ export function useOrderDetail(orderId?: string) {
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [assigningExpertId, setAssigningExpertId] = useState<number | null>(null);
   const [uploadingFiles, setUploadingFiles] = useState(false);
+  const uploadInFlight = React.useRef(false);
+  const pendingDeliveryBatch = React.useRef<{ orderId: string; status: string; id: string } | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [openingBidModal, setOpeningBidModal] = useState(false);
   const [editOrderModalVisible, setEditOrderModalVisible] = useState(false);
@@ -306,44 +308,54 @@ export function useOrderDetail(orderId?: string) {
   }, [orderId, refreshOrderWithLists]);
 
   const handleFileUpload = useCallback(async (files: File[]) => {
-    if (!orderId || files.length === 0) return;
-    try {
-      setUploadingFiles(true);
-      const uploadPromises = files.map((file) =>
-        ordersApi.uploadOrderFile(Number(orderId), file, {
-          file_type: 'solution',
-          description: '\u0413\u043e\u0442\u043e\u0432\u0430\u044f \u0440\u0430\u0431\u043e\u0442\u0430 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d\u0430 \u044d\u043a\u0441\u043f\u0435\u0440\u0442\u043e\u043c',
-        })
-      );
-      await Promise.all(uploadPromises);
-      await ordersApi.submitOrder(Number(orderId));
-      await refreshOrderWithLists();
-      message.success(files.length > 1 ? '\u0420\u0430\u0431\u043e\u0442\u044b \u043e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u044b \u043d\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443' : '\u0420\u0430\u0431\u043e\u0442\u0430 \u043e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0430 \u043d\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443');
-    } catch (e: any) {
-      message.error(e?.response?.data?.detail || '\u041e\u0448\u0438\u0431\u043a\u0430 \u043f\u0440\u0438 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0435 \u0444\u0430\u0439\u043b\u043e\u0432');
-    } finally {
-      setUploadingFiles(false);
+    if (!orderId || !order || files.length === 0 || uploadInFlight.current) return;
+    uploadInFlight.current = true;
+    setUploadingFiles(true);
+    const addingToReview = order.status === 'review';
+    if (!pendingDeliveryBatch.current || pendingDeliveryBatch.current.orderId !== orderId || pendingDeliveryBatch.current.status !== order.status) {
+      pendingDeliveryBatch.current = { orderId, status: order.status, id: crypto.randomUUID() };
     }
-  }, [orderId, refreshOrderWithLists]);
+    const batchId = pendingDeliveryBatch.current.id;
+    try {
+      const results = await Promise.allSettled(files.map((file) =>
+        ordersApi.uploadOrderFile(Number(orderId), file, {
+          file_type: order.status === 'revision' ? 'revision' : 'solution',
+          description: `Готовая работа; chat_delivery_batch_id:${batchId}`,
+        })
+      ));
+      const failures = results.flatMap((result, index) => result.status === 'rejected' ? [files[index].name] : []);
+      if (failures.length) {
+        message.error(`Не загружены: ${failures.join(', ')}. Остальные файлы сохранены. Повторите загрузку только этих файлов.`);
+      } else {
+        if (!addingToReview) await ordersApi.submitOrder(Number(orderId));
+        pendingDeliveryBatch.current = null;
+        message.success(addingToReview ? 'Файлы добавлены к готовой работе' : 'Работа отправлена на проверку');
+      }
+    } catch (e: any) {
+      message.error(e?.response?.data?.detail || 'Не удалось отправить работу на проверку. Загруженные файлы сохранены.');
+    } finally {
+      try { await refreshOrderWithLists(); }
+      finally { uploadInFlight.current = false; setUploadingFiles(false); }
+    }
+  }, [orderId, order, refreshOrderWithLists]);
 
   const handleTaskFileUpload = useCallback(async (files: File[]) => {
-    if (!orderId || files.length === 0) return;
+    if (!orderId || files.length === 0 || uploadInFlight.current) return;
+    uploadInFlight.current = true;
+    setUploadingFiles(true);
     try {
-      setUploadingFiles(true);
-      await Promise.all(
-        files.map((file) =>
-          ordersApi.uploadOrderFile(Number(orderId), file, {
-            file_type: 'task',
-            description: '\u0424\u0430\u0439\u043b \u0437\u0430\u0434\u0430\u043d\u0438\u044f',
-          })
-        )
-      );
-      await refreshOrderWithLists();
-      message.success(files.length > 1 ? '\u0424\u0430\u0439\u043b\u044b \u0437\u0430\u0434\u0430\u043d\u0438\u044f \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d\u044b' : '\u0424\u0430\u0439\u043b \u0437\u0430\u0434\u0430\u043d\u0438\u044f \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d');
-    } catch (e: any) {
-      message.error(e?.response?.data?.detail || '\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0444\u0430\u0439\u043b \u0437\u0430\u0434\u0430\u043d\u0438\u044f');
+      const results = await Promise.allSettled(files.map((file) =>
+        ordersApi.uploadOrderFile(Number(orderId), file, { file_type: 'task', description: 'Файл задания' })
+      ));
+      const failures = results.flatMap((result, index) => result.status === 'rejected' ? [files[index].name] : []);
+      if (failures.length) {
+        message.error(`Не загружены: ${failures.join(', ')}. Остальные файлы сохранены. Повторите загрузку только этих файлов.`);
+      } else {
+        message.success('Файлы задания добавлены');
+      }
     } finally {
-      setUploadingFiles(false);
+      try { await refreshOrderWithLists(); }
+      finally { uploadInFlight.current = false; setUploadingFiles(false); }
     }
   }, [orderId, refreshOrderWithLists]);
 
@@ -443,12 +455,14 @@ export function useOrderDetail(orderId?: string) {
     if (e.target.files && e.target.files.length > 0) {
       handleFileUpload(Array.from(e.target.files));
     }
+    e.target.value = '';
   }, [handleFileUpload]);
 
   const handleTaskFileInput = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       handleTaskFileUpload(Array.from(e.target.files));
     }
+    e.target.value = '';
   }, [handleTaskFileUpload]);
 
   return {

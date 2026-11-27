@@ -101,7 +101,7 @@ const EmployeeRegistration: React.FC = () => {
         >
           Регистрация нового сотрудника
         </Title>
-        <Typography.Paragraph type="secondary">Новому партнёру придёт письмо с логином и инструкцией по установке пароля.</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">Новому сотруднику придёт письмо с логином и инструкцией по установке пароля.</Typography.Paragraph>
         <Form
           form={form}
           layout="vertical"
@@ -184,6 +184,7 @@ const EmployeeRegistration: React.FC = () => {
               onChange={(value) => setSelectedRole(value)}
             >
               <Option value="admin">Администратор</Option>
+              <Option value="manager">Менеджер по партнёрам</Option>
               <Option value="partner">Партнёр</Option>
               <Option value="expert">Эксперт</Option>
             </Select>

@@ -11,8 +11,8 @@ class PartnerAdminTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.admin = User.objects.create(username='pa-admin', role='admin', email='pa-admin@example.test')
-        cls.other = User.objects.create(username='pa-other', role='admin', email='pa-other@example.test')
-        cls.inactive = User.objects.create(username='pa-inactive', role='admin', is_active=False)
+        cls.other = User.objects.create(username='pa-other', role='manager', email='pa-other@example.test')
+        cls.inactive = User.objects.create(username='pa-inactive', role='manager', is_active=False)
         cls.director = User.objects.create(username='pa-director', role='director')
         cls.partner = User.objects.create(username='pa-partner', role='partner')
         cls.empty = User.objects.create(username='pa-empty', role='partner')
@@ -70,10 +70,10 @@ class PartnerAdminTests(TestCase):
             self.assertEqual(self.call('admin_update_partner', user=user, method='patch', username=self.partner.pk,
                 data={'partner_manager_id': self.admin.pk}).status_code, 403)
 
-    def test_manager_options_only_active_admins(self):
+    def test_manager_options_only_active_managers(self):
         response = self.call('admin_partner_managers')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual({row['id'] for row in response.data}, {self.admin.pk, self.other.pk})
+        self.assertEqual({row['id'] for row in response.data}, {self.other.pk})
 
     def test_assign_and_clear_manager(self):
         response = self.call('admin_update_partner', user=self.director, method='patch', username=self.partner.pk,

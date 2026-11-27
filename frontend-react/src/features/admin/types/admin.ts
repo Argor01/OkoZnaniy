@@ -41,6 +41,7 @@ export interface Arbitrator {
 export interface AdminUser {
   id: number;
   username: string;
+  display_username?: string | null;
   email: string;
   first_name: string;
   last_name: string;

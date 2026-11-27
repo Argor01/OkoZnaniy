@@ -3,6 +3,7 @@ import { Typography, Tag, Space, Empty, Spin, Select, Row, Col, InputNumber, mes
 import { ClockCircleOutlined, SearchOutlined, FilterOutlined, UserOutlined, DeleteOutlined, FileOutlined, FilePdfOutlined, FileWordOutlined, FileImageOutlined, FileZipOutlined, DownloadOutlined, ShareAltOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { articleText } from '@/features/knowledge/components/articleContent';
 import { ordersApi, type Order, type OrderFile } from '@/features/orders/api/orders';
 import { catalogApi, type Subject, type WorkType } from '@/features/common/api/catalog';
 import { authApi } from '@/features/auth/api/auth';
@@ -254,7 +255,7 @@ const OrdersFeed: React.FC = () => {
 
     const matchesSearch = !searchText || 
       order.title?.toLowerCase().includes(searchText.toLowerCase()) ||
-      order.description?.toLowerCase().includes(searchText.toLowerCase());
+      articleText(order.description || '', order.content_format).toLowerCase().includes(searchText.toLowerCase());
 
     const normalizedOrderIdSearch = orderIdSearch.trim();
     const matchesOrderId =

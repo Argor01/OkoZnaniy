@@ -32,7 +32,7 @@ class ArticleListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Article
         fields = [
-            'id', 'title', 'description', 'work_type', 'subject',
+            'id', 'title', 'description', 'content_format', 'work_type', 'subject',
             'author', 'views_count', 'files_count', 'created_at',
         ]
 
@@ -47,15 +47,30 @@ class ArticleDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = Article
         fields = [
-            'id', 'title', 'description', 'work_type', 'subject',
+            'id', 'title', 'description', 'content_format', 'work_type', 'subject',
             'author', 'views_count', 'files', 'created_at', 'updated_at',
         ]
 
 
 class ArticleCreateSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        from .article_content import clean_article_html, MAX_BODY
+        body = attrs.get('description', getattr(self.instance, 'description', ''))
+        fmt = attrs.get('content_format', getattr(self.instance, 'content_format', 'plain'))
+        if len(body) > MAX_BODY:
+            raise serializers.ValidationError({'description': 'Статья слишком большая: максимум 200 000 символов с разметкой.'})
+        if fmt == 'html':
+            body, text = clean_article_html(body)
+            if not text:
+                raise serializers.ValidationError({'description': 'Добавьте текст статьи, а не только пустое оформление.'})
+            attrs['description'] = body
+        elif not body.strip():
+            raise serializers.ValidationError({'description': 'Добавьте текст статьи.'})
+        return attrs
+
     class Meta:
         model = Article
-        fields = ['id', 'title', 'description', 'work_type', 'subject']
+        fields = ['id', 'title', 'description', 'content_format', 'work_type', 'subject']
         read_only_fields = ['id']
 
 
@@ -96,7 +111,7 @@ class ArticleDeletionSerializer(serializers.ModelSerializer):
     class Meta:
         model = ArticleDeletion
         fields = [
-            'id', 'article_title', 'article_description', 'article_work_type',
+            'id', 'article_title', 'article_description', 'article_content_format', 'article_work_type',
             'article_subject', 'author', 'reason', 'status',
             'dispute_message', 'admin_final_response', 'created_at', 'updated_at',
         ]

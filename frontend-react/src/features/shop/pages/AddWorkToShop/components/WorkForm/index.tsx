@@ -12,7 +12,8 @@ import { AddNewItemModal } from '@/components/ui/AddNewItemModal';
 import { ALLOWED_FILE_EXTENSIONS } from '@/constants/files';
 import { catalogApi } from '@/features/common/api/catalog';
 import { Subject, WorkType } from '@/features/common/types/catalog';
-import { RichTextEditor } from '@/features/common';
+import ArticleEditor from '@/features/knowledge/components/ArticleEditor';
+import { articleText } from '@/features/knowledge/components/articleContent';
 import { WorkFormData, WorkFormProps } from '@/features/shop/types';
 import { useSortedSubjects, useSortedWorkTypes } from '@/hooks';
 import styles from './WorkForm.module.css';
@@ -62,10 +63,7 @@ const WorkForm: React.FC<WorkFormProps> = ({ onSave, onCancel }) => {
   });
 
   const handleSubmit = () => {
-    const plainDescription = (formData.description || '')
-      .replace(/<[^>]*>/g, '')
-      .replace(/&nbsp;/g, ' ')
-      .trim();
+    const plainDescription = articleText(formData.description || '', 'html');
 
     if (!formData.title || !formData.price || !formData.workType || !formData.subject) {
       message.error('Заполните все обязательные поля');
@@ -185,11 +183,12 @@ const WorkForm: React.FC<WorkFormProps> = ({ onSave, onCancel }) => {
         </Row>
 
         <div>
-          <Text className={`${styles.label} ${styles.labelRequired}`}>Подробное описание</Text>
-          <RichTextEditor
+          <ArticleEditor
+            label="Подробное описание"
+            placeholder="Содержание, объём и что внутри работы. Заголовки, списки и абзацы сохранятся."
+            allowImages={false}
             value={formData.description}
             onChange={(value) => setFormData({ ...formData, description: value })}
-            placeholder="Подробное описание вашей работы"
           />
         </div>
 

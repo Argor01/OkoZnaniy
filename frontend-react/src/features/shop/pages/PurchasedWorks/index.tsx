@@ -45,6 +45,7 @@ const PurchasedWorks: React.FC = () => {
             workTypeId: Number.isFinite(workTypeId) ? workTypeId : 0,
             title: String(w.title ?? p.work_title ?? 'Работа'),
             description: String(w.description ?? ''),
+            content_format: w.content_format,
             price: typeof p.price_paid === 'number' ? p.price_paid : Number(p.price_paid ?? 0),
             purchaseDate: p.created_at,
             isDownloaded: false,

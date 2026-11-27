@@ -20,6 +20,9 @@ import { useCurrentUser } from '@/hooks/queries';
 import { formatUserName } from '@/utils/formatters';
 import { SEO } from '@/features/common';
 
+import ArticleBody from '../components/ArticleBody';
+import { articleText } from '../components/articleContent';
+
 dayjs.locale('ru');
 
 const { Title, Text } = Typography;
@@ -123,7 +126,7 @@ const ArticleDetail: React.FC = () => {
     <div className={styles.container}>
       <SEO
         title={`${article.title} — База знаний | Око Знаний`}
-        description={article.description?.slice(0, 160) || article.title}
+        description={articleText(article.description, article.content_format).slice(0, 160) || article.title}
         canonical={`https://okoznaniy.ru/knowledge-base/${id}`}
       />
       <Button
@@ -182,7 +185,7 @@ const ArticleDetail: React.FC = () => {
           {article.subject && <Tag color="green">{article.subject}</Tag>}
         </div>
 
-        <div className={styles.description}>{article.description}</div>
+        <ArticleBody value={article.description} format={article.content_format} />
 
         {article.files && article.files.length > 0 && (
           <div className={styles.filesSection}>

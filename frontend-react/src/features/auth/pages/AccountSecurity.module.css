@@ -8,3 +8,6 @@
 .page :global(.ant-tabs-tab) { min-height: 44px; }
 .page :global(.ant-btn:focus-visible) { outline: 2px solid oklch(50% 0.16 300); outline-offset: 3px; }
 @media (max-width: 480px) { .page { padding: 16px 12px 32px; } .page :global(.ant-tabs-tab + .ant-tabs-tab) { margin-left: 16px; } .page :global(.ant-tabs-tab) { font-size: 14px; } }
+
+.embedded { max-width: none; margin: 24px 0 0; padding: 24px 0 0; border-top: 1px solid var(--border-color, rgba(102, 126, 234, 0.14)); }
+.embedded h3 { margin-top: 0; }

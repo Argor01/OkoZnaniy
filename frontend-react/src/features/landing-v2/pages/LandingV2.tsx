@@ -10,9 +10,12 @@ import {
   RobotOutlined,
   AppstoreOutlined,
   ClockCircleOutlined,
+  MenuOutlined,
+  CloseOutlined,
 } from '@ant-design/icons';
 import { SEO } from '@/features/common';
 import styles from '../LandingV2.module.css';
+import { useMobileReveal } from '../useMobileReveal';
 
 /* ---------- Reveal-on-scroll hook ---------- */
 const useReveal = () => {
@@ -65,7 +68,23 @@ const useCounter = (target: number, duration = 1600) => {
 };
 
 /* ---------- Top bar ---------- */
-const TopBar: React.FC = () => (
+const menuLinks = [
+  { to: '/become-expert', label: 'Стать экспертом' },
+  { to: '/become-partner', label: 'Стать партнёром' },
+  { to: '/vacancies', label: 'Вакансии' },
+  { to: '/agencies', label: 'Агентствам' },
+];
+const anchorLinks = [
+  { href: '#how', label: 'Как это работает' },
+  { href: '#experts', label: 'Эксперты' },
+  { href: '#reviews', label: 'Отзывы' },
+  { href: '#cta', label: 'Заказать' },
+];
+
+const TopBar: React.FC = () => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const close = () => setMenuOpen(false);
+  return (
   <header className={styles.topbar}>
     <div className={`${styles.container} ${styles.topbarInner}`}>
       <Link to="/" className={styles.logo} aria-label="Око Знаний">
@@ -88,10 +107,27 @@ const TopBar: React.FC = () => (
         <Link to="/agencies" className={`${styles.btnGhost} ${styles.topbarBecome}`}>Агентствам</Link>
         <Link to="/login" className={styles.btnGhost}>Войти</Link>
         <Link to="/login?tab=register" className={styles.btnPrimary}>Регистрация</Link>
+        <button
+          type="button"
+          className={styles.menuBtn}
+          aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          {menuOpen ? <CloseOutlined /> : <MenuOutlined />}
+        </button>
       </div>
     </div>
+    {menuOpen && (
+      <nav className={styles.mobileMenu}>
+        {anchorLinks.map((l) => (<a key={l.href} href={l.href} onClick={close}>{l.label}</a>))}
+        <hr />
+        {menuLinks.map((l) => (<Link key={l.to} to={l.to} onClick={close}>{l.label}</Link>))}
+      </nav>
+    )}
   </header>
-);
+  );
+};
 
 /* ---------- Hero ---------- */
 const Hero: React.FC = () => {
@@ -760,12 +796,44 @@ const FooterDark: React.FC = () => (
 );
 
 /* ---------- Page ---------- */
+const revealSelectors = [
+  styles.heroBadge,
+  styles.heroTitle,
+  styles.heroSubtitle,
+  styles.heroForm,
+  styles.heroTrust,
+  styles.expertCard,
+  styles.statsDarkHeader,
+  styles.statBoxDark,
+  styles.smallTag,
+  styles.bigTitle,
+  styles.bigSub,
+  styles.howStep,
+  styles.btnPrimaryBig,
+  styles.howNote,
+  styles.chatMock,
+  styles.vsTableWrap,
+  styles.sectionTag,
+  styles.sectionTitle,
+  styles.sectionSubtitle,
+  styles.expertsFilter,
+  styles.expertsGrid,
+  styles.reviewsRatingRow,
+  styles.marqueeRow,
+  styles.safetyCard,
+  styles.finalCtaContent,
+  styles.footerBrand,
+  styles.footerCol,
+].map((name) => `.${name}`);
+
 const LandingV2: React.FC = () => {
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  useMobileReveal(pageRef, revealSelectors);
   useEffect(() => {
     document.title = 'Око Знаний — Помощь студентам | Эксперты, гарантия, авторский подход';
   }, []);
   return (
-    <div className={styles.page}>
+    <div className={styles.page} ref={pageRef}>
       <SEO
         title="Око Знаний — Помощь студентам | Эксперты, гарантия, авторский подход"
         description="1 500+ проверенных авторов. Курсовые, дипломы, рефераты, контрольные. Антиплагиат от 80%, 0% AI, бессрочная гарантия, рассрочка 0%."

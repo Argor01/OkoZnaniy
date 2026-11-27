@@ -108,6 +108,7 @@ const EmployeeArchive: React.FC = () => {
   const getRoleLabel = (role: string) => {
     const roleLabels: Record<string, string> = {
       admin: 'Администратор',
+      manager: 'Менеджер по партнёрам',
       arbitrator: 'Арбитр',
       partner: 'Партнёр',
       expert: 'Эксперт',
@@ -119,6 +120,7 @@ const EmployeeArchive: React.FC = () => {
   const getRoleColor = (role: string) => {
     const roleColors: Record<string, string> = {
       admin: 'red',
+      manager: 'cyan',
       arbitrator: 'orange',
       partner: 'purple',
       expert: 'green',

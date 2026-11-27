@@ -1,14 +1,14 @@
 import React from 'react';
-import { Empty, Card, Tag, Typography, Button, Spin, Space, Tooltip } from 'antd';
+import { Empty, Card, Tag, Button, Spin, Space, Tooltip } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { EyeOutlined, DownloadOutlined, FileTextOutlined } from '@ant-design/icons';
+import { EyeOutlined, DownloadOutlined, FileTextOutlined, EditOutlined } from '@ant-design/icons';
+import ArticleBody from '@/features/knowledge/components/ArticleBody';
 import { shopApi } from '@/features/shop/api/shop';
+import { shopDescriptionHtml } from '@/features/shop/utils/description';
 import { UserProfile } from '../../types';
 import styles from './WorksTab.module.css';
 import { ROUTES } from '@/utils/constants';
-
-const { Paragraph } = Typography;
 
 const workModerationMeta = {
   pending: {
@@ -105,6 +105,11 @@ const WorksTab: React.FC<WorksTabProps> = ({ userProfile }) => {
                   )
                 }
                 actions={[
+                  <Button key="edit" type="text" icon={<EditOutlined />}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      navigate(ROUTES.shop.workDetail.replace(':workId', String(work.id)));
+                    }}>Изменить</Button>,
                   <Tooltip title="Просмотров">
                     <Space>
                       <EyeOutlined /> {work.viewsCount || 0}
@@ -132,9 +137,13 @@ const WorksTab: React.FC<WorksTabProps> = ({ userProfile }) => {
                   <div className={styles.workCardPrice}>
                     {work.price} ₽
                   </div>
-                  <Paragraph ellipsis={{ rows: 2 }} type="secondary" style={{ fontSize: 14 }}>
-                    {work.description}
-                  </Paragraph>
+                  {work.description && (
+                    <ArticleBody
+                      className={styles.workCardDescription}
+                      value={shopDescriptionHtml(work.description, work.content_format)}
+                      format="html"
+                    />
+                  )}
                   <div style={{ marginTop: 'auto' }}>
                     <Space wrap size={[0, 8]}>
                       <Tag color="purple">{work.subject_name || 'Предмет'}</Tag>

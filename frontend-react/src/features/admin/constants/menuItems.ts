@@ -46,7 +46,7 @@ export const menuItems: MenuItem[] = [
   {
     key: 'orders_management',
     icon: ShoppingOutlined,
-    label: 'Управление заказами',
+    label: 'Заказы',
   },
   {
     key: 'works_moderation',
@@ -98,7 +98,7 @@ export const titleMap: Record<MenuKey, string> = {
   blocking: 'Блокировка',
   contact_bans: 'Баны за контакты',
   user_roles: 'Роли пользователей',
-  orders_management: 'Управление заказами',
+  orders_management: 'Заказы',
   works_moderation: 'Модерация работ',
   support_open: 'Открытые запросы поддержки',
   support_in_progress: 'Запросы поддержки в работе',

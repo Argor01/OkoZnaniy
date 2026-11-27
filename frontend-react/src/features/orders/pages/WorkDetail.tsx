@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Typography, Space, Tag, Avatar, Spin } from 'antd';
 import { AppCard, AppButton } from '@/components/ui';
 import { ArrowLeftOutlined, UserOutlined, CalendarOutlined, DollarOutlined, StarOutlined } from '@ant-design/icons';
+import ArticleBody from '@/features/knowledge/components/ArticleBody';
+import { orderDescriptionHtml } from '@/features/orders/utils/description';
 import { ordersApi, Order, OrderFile } from '@/features/orders/api/orders';
 import { authApi } from '@/features/auth/api/auth';
 import { formatDistanceToNow } from 'date-fns';
@@ -227,9 +229,15 @@ const WorkDetail: React.FC = () => {
               title="Описание работы"
               className={styles.contentCard}
             >
-              <Paragraph className={styles.description}>
-                {work.description || 'Описание отсутствует'}
-              </Paragraph>
+              {work.description ? (
+                <ArticleBody
+                  className={styles.description}
+                  value={orderDescriptionHtml(work.description, work.content_format)}
+                  format="html"
+                />
+              ) : (
+                <Paragraph className={styles.description}>Описание отсутствует</Paragraph>
+              )}
             </AppCard>
 
             {work.files && work.files.length > 0 && (

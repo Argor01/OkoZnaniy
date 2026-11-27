@@ -65,6 +65,7 @@ export interface ArticleAuthor {
 }
 
 export interface Article {
+  content_format?: 'plain' | 'html';
   id: number;
   title: string;
   description: string;
@@ -98,6 +99,7 @@ export interface ResolveArticleComplaintPayload {
 }
 
 export interface ArticleDeletion {
+  article_content_format?: 'plain' | 'html';
   id: number;
   article_title: string;
   article_description: string;

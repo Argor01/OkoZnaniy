@@ -12,6 +12,13 @@ class ReadyWork(models.Model):
 
     title = models.CharField("Название", max_length=200)
     description = models.TextField("Описание")
+    # Как у статей: «html» хранит очищенную разметку редактора, «plain» — старые
+    # описания обычным текстом, их фронт показывает с исходными абзацами.
+    content_format = models.CharField(
+        "Формат описания", max_length=10,
+        choices=[("plain", "Обычный текст"), ("html", "Форматированный текст")],
+        default="plain", db_default="plain",
+    )
     price = models.DecimalField("Цена", max_digits=10, decimal_places=2)
     subject = models.ForeignKey(
         Subject,

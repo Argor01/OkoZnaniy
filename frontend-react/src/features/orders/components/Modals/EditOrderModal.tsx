@@ -5,6 +5,9 @@ import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 
+import ArticleEditor from '@/features/knowledge/components/ArticleEditor';
+import { articleText, cleanArticleHtml } from '@/features/knowledge/components/articleContent';
+import { orderDescriptionHtml } from '@/features/orders/utils/description';
 import { catalogApi } from '@/features/common/api/catalog';
 import { ordersApi, Order } from '@/features/orders/api/orders';
 import { AppInput } from '@/components/ui/AppInput';
@@ -111,7 +114,7 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
 
       form.setFieldsValue({
         title: order.title,
-        description: order.description,
+        description: orderDescriptionHtml(order.description || '', order.content_format),
         deadline: deadlineDate.startOf('day'),
         subject: typeof order.subject === 'object' ? order.subject?.id : order.subject,
         work_type: typeof order.work_type === 'object' ? order.work_type?.id : order.work_type,
@@ -207,7 +210,8 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
 
       const orderData: any = {
         title: values.title,
-        description: values.description,
+        description: cleanArticleHtml(values.description || ''),
+        content_format: 'html',
         deadline: deadlineWithTime.toISOString(),
         subject_id: values.subject,
         work_type_id: values.work_type,
@@ -403,13 +407,21 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
 
             <Form.Item
               name="description"
-              label="Описание работы"
-              rules={[{ required: true, message: 'Введите описание работы' }]}
+              rules={[
+                {
+                  validator: (_, value: string) =>
+                    articleText(value || '', 'html')
+                      ? Promise.resolve()
+                      : Promise.reject(new Error('Введите описание работы')),
+                },
+              ]}
             >
-              <AppInput.TextArea
-                placeholder="Введите описание работы"
-                rows={6}
-                className={styles.descriptionTextarea}
+              <ArticleEditor
+                label="Описание работы"
+                placeholder="Опишите задание: абзацы, списки, заголовки и выделение текста сохранятся."
+                allowImages={false}
+                value=""
+                onChange={() => undefined}
               />
             </Form.Item>
 

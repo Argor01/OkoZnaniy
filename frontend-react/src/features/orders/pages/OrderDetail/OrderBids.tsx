@@ -20,12 +20,16 @@ import styles from '../OrderDetail.module.css';
 
 const { Title, Text, Paragraph } = Typography;
 
+const STAFF_ROLES = ['admin', 'director'];
+
 interface OrderBidsProps {
   order: Order;
   bids: Bid[];
   bidsLoading: boolean;
   isMobile: boolean;
   isOrderOwner: boolean;
+  /** Роль того, кто смотрит заказ: сотрудникам показываем обе суммы ставки. */
+  viewerRole?: string;
   openedFromChat: boolean;
   assigningExpertId: number | null;
   expertReview: { rating: number; comment: string; created_at?: string } | null;
@@ -38,6 +42,7 @@ const OrderBids: React.FC<OrderBidsProps> = ({
   bidsLoading,
   isMobile,
   isOrderOwner,
+  viewerRole,
   openedFromChat,
   assigningExpertId,
   expertReview,
@@ -45,6 +50,7 @@ const OrderBids: React.FC<OrderBidsProps> = ({
 }) => {
   const navigate = useNavigate();
   const dashboard = useDashboard();
+  const isStaffViewer = STAFF_ROLES.includes(viewerRole || '');
 
   return (
     <>
@@ -62,7 +68,7 @@ const OrderBids: React.FC<OrderBidsProps> = ({
             <Empty description="Пока нет откликов" />
           ) : (
             <>
-              {!isOrderOwner && (
+              {!isOrderOwner && !isStaffViewer && (
                 <Text type="secondary" className={styles.bidsNotice}>
                   Вы просматриваете заказы других клиентов. Отклики доступны только владельцу заказа.
                 </Text>
@@ -75,7 +81,12 @@ const OrderBids: React.FC<OrderBidsProps> = ({
                   if (!expert?.id) return null;
                   // Клиенту показываем итоговую сумму с уже включённым сервисным
                   // сбором (именно она спишется), эксперту — его собственную ставку.
-                  const bidAmount = Number((isOrderOwner ? bid.client_amount : undefined) ?? bid.amount ?? 0);
+                  // Сотрудникам — тоже сумма для клиента (по ней считается предоплата),
+                  // а ставка автора отдельной плашкой, чтобы не переключаться между кабинетами.
+                  const bidAmount = Number(((isOrderOwner || isStaffViewer) ? bid.client_amount : undefined) ?? bid.amount ?? 0);
+                  const authorAmount = Number(bid.amount ?? 0);
+                  const showAuthorAmount = isStaffViewer && Number.isFinite(authorAmount) && authorAmount > 0
+                    && bid.client_amount != null && Number(bid.client_amount) !== authorAmount;
                   const prepaymentPercent = Number(bid.prepayment_percent ?? 0);
                   const bidAmountText = !Number.isFinite(bidAmount) || bidAmount === 0
                     ? 'Договорная'
@@ -197,8 +208,13 @@ const OrderBids: React.FC<OrderBidsProps> = ({
                           <Space direction="vertical" size={8} className={styles.bidMeta}>
                             <div className={styles.bidChipsRow}>
                               <Tag color="purple" className={styles.bidAmountTag}>
-                                <DollarOutlined /> {bidAmountText}
+                                <DollarOutlined /> {showAuthorAmount ? `Клиенту: ${bidAmountText}` : bidAmountText}
                               </Tag>
+                              {showAuthorAmount && (
+                                <Tag color="geekblue" className={styles.bidAmountTag}>
+                                  Автору: {formatCurrency(authorAmount)}
+                                </Tag>
+                              )}
                               <Tag color="gold" className={styles.bidPrepaymentTag}>
                                 Предоплата: {prepaymentText}
                               </Tag>

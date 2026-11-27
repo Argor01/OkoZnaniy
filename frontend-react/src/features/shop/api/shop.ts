@@ -61,6 +61,7 @@ export const shopApi = {
     
     formData.append('title', data.title);
     formData.append('description', data.description);
+    if (data.content_format) formData.append('content_format', data.content_format);
     formData.append('price', data.price.toString());
     formData.append('subject', data.subject);
     formData.append('work_type', data.work_type);

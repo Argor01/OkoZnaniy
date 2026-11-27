@@ -85,6 +85,22 @@
   font-size: 15px;
   line-height: 1.6;
   margin-bottom: 12px !important;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.orderDescription.orderDescription :global(p),
+.orderDescription.orderDescription :global(div),
+.orderDescription.orderDescription :global(h2),
+.orderDescription.orderDescription :global(h3),
+.orderDescription.orderDescription :global(ul),
+.orderDescription.orderDescription :global(ol),
+.orderDescription.orderDescription :global(blockquote) {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
 }
 
 /* Files */

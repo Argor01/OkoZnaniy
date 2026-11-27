@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
-import DOMPurify from 'dompurify';
+import ArticleBody from '@/features/knowledge/components/ArticleBody';
+import ArticleEditor from '@/features/knowledge/components/ArticleEditor';
+import { articleText, cleanArticleHtml } from '@/features/knowledge/components/articleContent';
+import { shopDescriptionHtml, shopDescriptionText } from '@/features/shop/utils/description';
 import {
   ArrowLeftOutlined,
   CalendarOutlined,
   DeleteOutlined,
+  EditOutlined,
+  UploadOutlined,
   DollarOutlined,
   DownloadOutlined,
   EyeOutlined,
@@ -15,7 +20,11 @@ import {
   WarningOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Avatar, List, Modal, Popconfirm, Rate, Space, Spin, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Avatar, Button, Form, Input, InputNumber, List, Modal, Popconfirm, Rate, Select, Space, Spin, Tag, Tooltip, Typography, Upload, message } from 'antd';
+import type { UploadFile } from 'antd';
+import apiClient from '@/api/client';
+import { ALLOWED_FILE_EXTENSIONS } from '@/constants/files';
+import { useSortedSubjects, useSortedWorkTypes } from '@/hooks';
 import { format } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -24,7 +33,7 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { useDashboard } from '@/contexts/DashboardContext';
 import { shopApi } from '@/features/shop/api/shop';
-import type { WorkFile } from '@/features/shop/types';
+import type { Work, WorkFile } from '@/features/shop/types';
 import { useCurrentUser } from '@/hooks/queries';
 import { formatCurrency, getDisplayUsername, isEmailLike, truncateFileName } from '@/utils/formatters';
 import styles from './ShopWorkDetail.module.css';
@@ -34,11 +43,175 @@ const { Title, Text } = Typography;
 
 const READY_WORK_PURCHASE_WARNING = 'Файл будет доступен для скачивания сразу после оплаты. Готовые работы возврату не подлежат, дальнейшие корректировки и доработки — за дополнительную плату.';
 
+
+type EditValues = {
+  title: string; description: string; price: number; subject: number; work_type: number;
+};
+
+const ReadyWorkEditor: React.FC<{ work: Work; onClose: () => void; onSaved: (work: Work) => void }> = ({
+  work, onClose, onSaved,
+}) => {
+  const [form] = Form.useForm<EditValues>();
+  const [removed, setRemoved] = useState<number[]>([]);
+  const [uploads, setUploads] = useState<UploadFile[]>([]);
+  const [cover, setCover] = useState<UploadFile[]>([]);
+  const [removeCover, setRemoveCover] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const { data: subjects = [] } = useSortedSubjects();
+  const { data: workTypes = [] } = useSortedWorkTypes();
+  const kept = (work.files || []).filter(file => !removed.includes(file.id));
+  const optionsWithCurrent = (items: { id: number; name: string }[], id: number, name?: string) =>
+    (items.some(item => item.id === id) ? items : [{ id, name: name || String(id) }, ...items])
+      .map(item => ({ value: item.id, label: item.name }));
+
+  const cancel = () => {
+    if (saving) return;
+    if (!dirty) { onClose(); return; }
+    Modal.confirm({
+      title: 'Закрыть без сохранения?',
+      content: 'Изменения полей и файлов не будут сохранены.',
+      okText: 'Закрыть', cancelText: 'Продолжить редактирование', onOk: onClose,
+    });
+  };
+
+  const save = async () => {
+    if (saving) return;
+    let values: EditValues;
+    try { values = await form.validateFields(); } catch { return; }
+    if (kept.length + uploads.length < 1 || kept.length + uploads.length > 5) {
+      setError('В работе должно быть от 1 до 5 файлов.'); return;
+    }
+    setSaving(true); setError('');
+    const data = new FormData();
+    data.append('title', values.title.trim());
+    data.append('description', cleanArticleHtml(values.description || ''));
+    data.append('content_format', 'html');
+    data.append('price', String(values.price));
+    data.append('subject', String(values.subject));
+    data.append('work_type', String(values.work_type));
+    if (work.updated_at) data.append('expected_updated_at', work.updated_at);
+    removed.forEach(id => data.append('remove_file_ids', String(id)));
+    uploads.forEach(file => { if (file.originFileObj) data.append('work_files', file.originFileObj); });
+    if (cover[0]?.originFileObj) data.append('preview', cover[0].originFileObj);
+    else if (removeCover) data.append('remove_preview', 'true');
+    try {
+      const response = await apiClient.patch<Work>(`/shop/works/${work.id}/`, data, { timeout: 180000 });
+      onSaved(response.data);
+    } catch (cause) {
+      const body = (cause as { response?: { data?: Record<string, unknown> } })?.response?.data;
+      const labels: Record<string, string> = {
+        title: 'Название', description: 'Описание', price: 'Цена', subject: 'Предмет',
+        work_type: 'Тип работы', preview: 'Обложка', work_files: 'Файлы', remove_file_ids: 'Файлы',
+      };
+      setError(body && typeof body === 'object'
+        ? Object.entries(body).map(([key, value]) =>
+          `${labels[key] ? labels[key] + ': ' : ''}${Array.isArray(value) ? value.join(' ') : String(value)}`
+        ).join('\n')
+        : 'Не удалось сохранить работу. Проверьте соединение и попробуйте снова.');
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <Modal open title="Редактировать готовую работу" width={760}
+      onCancel={cancel} onOk={save} okText="Сохранить изменения" cancelText="Отмена"
+      confirmLoading={saving} cancelButtonProps={{ disabled: saving }}
+      closable={!saving} keyboard={!saving} maskClosable={false}>
+      <Form form={form} layout="vertical" disabled={saving} onValuesChange={() => setDirty(true)}
+        initialValues={{ title: work.title, description: shopDescriptionHtml(work.description, work.content_format), price: Number(work.price),
+          subject: work.subject, work_type: work.work_type }}>
+        {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16, whiteSpace: 'pre-line' }} />}
+        <Form.Item name="title" label="Название работы"
+          rules={[{ required: true, whitespace: true, message: 'Введите название' }, { max: 200 }]}>
+          <Input maxLength={200} />
+        </Form.Item>
+        <Form.Item name="price" label="Стоимость, ₽"
+          rules={[{ required: true, message: 'Укажите стоимость' }, { type: 'number', min: 0.01, max: 99999999.99 }]}>
+          <InputNumber min={0.01} max={99999999.99} precision={2} style={{ width: '100%' }} />
+        </Form.Item>
+        <Form.Item name="subject" label="Предмет" rules={[{ required: true, message: 'Выберите предмет' }]}>
+          <Select showSearch optionFilterProp="label"
+            options={optionsWithCurrent(subjects, work.subject, work.subject_name)} />
+        </Form.Item>
+        <Form.Item name="work_type" label="Тип работы" rules={[{ required: true, message: 'Выберите тип работы' }]}>
+          <Select showSearch optionFilterProp="label"
+            options={optionsWithCurrent(workTypes, work.work_type, work.work_type_name)} />
+        </Form.Item>
+        <Form.Item name="description"
+          rules={[{ validator: (_, value) => (articleText(value || '', 'html') ? Promise.resolve() : Promise.reject(new Error('Добавьте описание'))) }]}>
+          {/* value и onChange подставляет Form.Item */}
+          <ArticleEditor label="Описание" allowImages={false} value="" onChange={() => undefined}
+            placeholder="Содержание, объём и что внутри работы. Заголовки, списки и абзацы сохранятся." />
+        </Form.Item>
+        <Form.Item label="Обложка работы">
+          {work.preview && !removeCover && !cover.length && (
+            <div style={{ marginBottom: 12 }}>
+              <img src={work.preview} alt="Текущая обложка"
+                style={{ maxWidth: '100%', maxHeight: 160, display: 'block', objectFit: 'contain' }} />
+              <Button type="text" danger disabled={saving} onClick={() => { setRemoveCover(true); setDirty(true); }}>
+                Убрать обложку
+              </Button>
+            </div>
+          )}
+          {removeCover && !cover.length && <Space wrap style={{ marginBottom: 8 }}>
+            <Text type="secondary">Обложка будет убрана после сохранения.</Text>
+            <Button type="link" disabled={saving} onClick={() => setRemoveCover(false)}>Вернуть обложку</Button>
+          </Space>}
+          <Upload accept="image/*" listType="picture" fileList={cover} maxCount={1} disabled={saving}
+            beforeUpload={file => {
+              if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+                message.error('Выберите изображение до 5 МБ.'); return Upload.LIST_IGNORE;
+              }
+              return false;
+            }}
+            onChange={({ fileList }) => { setCover(fileList); setDirty(true); }}>
+            <Button icon={<UploadOutlined />} disabled={saving}>Выбрать обложку</Button>
+          </Upload>
+        </Form.Item>
+        <Form.Item label={`Файлы работы (${kept.length + uploads.length}/5)`}>
+          <List size="small" dataSource={work.files || []} renderItem={file => {
+            const isRemoved = removed.includes(file.id);
+            return <List.Item actions={[
+              <Button key="remove" type="link" danger={!isRemoved} disabled={saving}
+                aria-label={`${isRemoved ? 'Вернуть' : 'Убрать'} файл ${file.name}`}
+                onClick={() => {
+                  setRemoved(ids => isRemoved ? ids.filter(id => id !== file.id) : [...ids, file.id]);
+                  setDirty(true);
+                }}>{isRemoved ? 'Вернуть' : 'Убрать'}</Button>,
+            ]}>
+              <Text delete={isRemoved} style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
+                {file.name}{isRemoved ? ' (будет убран)' : ''}
+              </Text>
+            </List.Item>;
+          }} />
+          <Upload multiple fileList={uploads} disabled={saving}
+            accept={ALLOWED_FILE_EXTENSIONS.map(ext => `.${ext}`).join(',')}
+            beforeUpload={file => {
+              const ext = file.name.split('.').pop()?.toLowerCase() || '';
+              if (!ALLOWED_FILE_EXTENSIONS.includes(ext) || file.size > 50 * 1024 * 1024) {
+                message.error('Неподдерживаемый формат или файл больше 50 МБ.'); return Upload.LIST_IGNORE;
+              }
+              return false;
+            }}
+            onChange={({ fileList }) => { setUploads(fileList); setDirty(true); }}>
+            <Button icon={<UploadOutlined />} disabled={saving} style={{ marginTop: 12 }}>Добавить файлы</Button>
+          </Upload>
+          <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
+            До 5 файлов, каждый до 50 МБ. Файлы изменятся только после сохранения.
+          </Text>
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+};
+
 const ShopWorkDetail: React.FC = () => {
   const { workId } = useParams<{ workId: string }>();
   const navigate = useNavigate();
   const dashboard = useDashboard();
   const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
   const { data: userProfile, isLoading: isUserLoading } = useCurrentUser();
@@ -195,9 +368,21 @@ const ShopWorkDetail: React.FC = () => {
 
   return (
     <div className={styles.page}>
+      {editing && userProfile?.id === work.author?.id && (
+        <ReadyWorkEditor work={work} onClose={() => setEditing(false)} onSaved={updated => {
+          queryClient.setQueryData(['shop-work', workId], updated);
+          queryClient.invalidateQueries({ queryKey: ['shop-works'] });
+          queryClient.invalidateQueries({ queryKey: ['shop-my-works'] });
+          queryClient.invalidateQueries({ queryKey: ['shop-purchases'] });
+          setEditing(false);
+          message.success(updated.moderation_status === 'pending'
+            ? 'Изменения сохранены. Работа отправлена на модерацию.'
+            : 'Изменения сохранены.');
+        }} />
+      )}
       <SEO
         title={`${work.title} — Магазин | Око Знаний`}
-        description={work.description?.slice(0, 160) || work.title}
+        description={shopDescriptionText(work.description, work.content_format).slice(0, 160) || work.title}
         canonical={`https://okoznaniy.ru/shop/works/${workId}`}
       />
       <div className={styles.pageInner}>
@@ -312,9 +497,10 @@ const ShopWorkDetail: React.FC = () => {
 
             <div>
               <Title level={4}>Описание работы</Title>
-              <div
+              <ArticleBody
                 className={styles.description}
-                dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(work.description || 'Описание отсутствует') }}
+                value={shopDescriptionHtml(work.description, work.content_format) || '<p>Описание отсутствует</p>'}
+                format="html"
               />
             </div>
 
@@ -407,6 +593,11 @@ const ShopWorkDetail: React.FC = () => {
                   )}
                 />
               </div>
+            )}
+
+            {userProfile?.id === work.author?.id && (
+              <AppButton variant="primary" size="large" icon={<EditOutlined />}
+                onClick={() => setEditing(true)}>Редактировать работу</AppButton>
             )}
 
             <div className={styles.actionRow}>

@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 import { Layout, Spin, Alert, Result, Button } from 'antd';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   useAdminAuth, 
   useAdminData, 
@@ -29,7 +29,8 @@ const TicketSystemSection = lazy(() => import('@/features/admin/components/Secti
 const ArbitrationSection = lazy(() => import('@/features/admin/components/Sections/ArbitrationSection').then(m => ({ default: m.ArbitrationSection })));
 const UsersManagementSection = lazy(() => import('@/features/admin/components/Sections/UserRolesSection').then(m => ({ default: m.UsersManagementSection })));
 const RolesManagementSection = lazy(() => import('@/features/admin/components/Sections/UserRolesSection').then(m => ({ default: m.RolesManagementSection })));
-const AllOrdersSection = lazy(() => import('@/features/admin/components/Sections/AllOrdersSection').then(m => ({ default: m.AllOrdersSection })));
+// Reuse the director report so columns, filters, and future changes stay identical.
+const OrdersReport = lazy(() => import('@/features/director/components/OrdersReport'));
 const NewClaimsSection = lazy(() => import('@/features/admin/components/Sections/NewClaimsSection').then(m => ({ default: m.NewClaimsSection })));
 const InProgressClaimsSection = lazy(() => import('@/features/admin/components/Sections/InProgressClaimsSection').then(m => ({ default: m.InProgressClaimsSection })));
 const CompletedClaimsSection = lazy(() => import('@/features/admin/components/Sections/CompletedClaimsSection').then(m => ({ default: m.CompletedClaimsSection })));
@@ -218,7 +219,7 @@ const AdminDashboardContent: React.FC<{ user: User; onLogout: () => void }> = ({
       
       case 'orders_management':
         return (
-          <AllOrdersSection initialOrderId={initialOrderId} />
+          initialOrderId ? <Navigate to={`/orders/${initialOrderId}`} replace /> : <OrdersReport />
         );
 
       case 'works_moderation':

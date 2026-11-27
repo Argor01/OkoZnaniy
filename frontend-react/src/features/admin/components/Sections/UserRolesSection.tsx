@@ -1,3 +1,4 @@
+import { matchesUserSearch } from '@/utils/userSearch';
 import { LastSeen } from '@/components/LastSeen';
 import React, { useState } from 'react';
 import { 
@@ -78,11 +79,7 @@ export const UserRolesSection: React.FC<UserRolesSectionProps> = ({
 
   // Filter users
   const filteredUsers = dataSource.filter(user => {
-    const searchLower = searchText.toLowerCase();
-    const matchesSearch = 
-      (user.username || '').toLowerCase().includes(searchLower) ||
-      (user.email || '').toLowerCase().includes(searchLower) ||
-      `${user.first_name || ''} ${user.last_name || ''}`.toLowerCase().includes(searchLower);
+    const matchesSearch = matchesUserSearch(user, searchText);
     
     const matchesRole = roleFilter === 'all' || user.role === roleFilter;
     
@@ -217,6 +214,9 @@ export const UserRolesSection: React.FC<UserRolesSectionProps> = ({
           <Avatar size={40} src={record.avatar} icon={<UserOutlined />} />
           <div>
             <div><strong>{record.username}</strong></div>
+            {record.display_username && record.display_username !== record.username && (
+              <div><Text type="secondary">@{record.display_username}</Text></div>
+            )}
             <Text type="secondary" className={styles.userRolesMetaText}>
               {record.first_name} {record.last_name}
             </Text>
@@ -371,7 +371,7 @@ export const UserRolesSection: React.FC<UserRolesSectionProps> = ({
             
             <div className={styles.userRolesFiltersRow}>
               <Search
-                placeholder="Поиск по имени, email или username"
+                placeholder="user2972, @user2972, 2972, имя или email"
                 allowClear
                 className={styles.userRolesSearch}
                 value={searchText}

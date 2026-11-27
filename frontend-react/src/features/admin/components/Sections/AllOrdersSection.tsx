@@ -22,6 +22,9 @@ import {
   EyeOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import ArticleBody from '@/features/knowledge/components/ArticleBody';
+import { articleText } from '@/features/knowledge/components/articleContent';
+import { orderDescriptionHtml } from '@/features/orders/utils/description';
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/api/client';
 import { AdminOrder as Order } from '@/features/orders/types/orders';
@@ -182,7 +185,7 @@ const AllOrdersTable: React.FC<AllOrdersTableProps> = ({
     const matchesSearch =
       String(order.id) === orderNumber ||
       (order.title || '').toLowerCase().includes(searchLower) ||
-      (order.description || '').toLowerCase().includes(searchLower) ||
+      articleText(order.description || '', (order as { content_format?: string }).content_format).toLowerCase().includes(searchLower) ||
       (order.client?.username || '').toLowerCase().includes(searchLower) ||
       (order.client?.first_name || '').toLowerCase().includes(searchLower) ||
       (order.client?.last_name || '').toLowerCase().includes(searchLower);
@@ -401,7 +404,13 @@ const AllOrdersTable: React.FC<AllOrdersTableProps> = ({
                       <strong>{selectedOrder.title}</strong>
                     </Descriptions.Item>
                     <Descriptions.Item label="Описание" span={2}>
-                      {selectedOrder.description}
+                      <ArticleBody
+                        value={orderDescriptionHtml(
+                          selectedOrder.description || '',
+                          (selectedOrder as { content_format?: string }).content_format,
+                        )}
+                        format="html"
+                      />
                     </Descriptions.Item>
                     <Descriptions.Item label="Предмет">
                       {getEntityLabel(selectedOrder.subject)}

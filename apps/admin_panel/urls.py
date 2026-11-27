@@ -24,6 +24,7 @@ urlpatterns = [
     path('orders/', views.get_all_orders, name='get-all-orders'),
     path('orders/problems/', views.get_problem_orders, name='get-problem-orders'),
     path('orders/<int:order_id>/change-status/', views.change_order_status, name='change-order-status'),
+    path('orders/<int:order_id>/restore/', views.restore_order, name='restore-order'),
     path('works/', views.get_ready_works, name='admin-ready-works'),
     path('works/<int:work_id>/approve/', views.approve_ready_work, name='admin-approve-ready-work'),
     path('works/<int:work_id>/reject/', views.reject_ready_work, name='admin-reject-ready-work'),

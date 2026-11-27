@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+const source=readFileSync(new URL('../src/features/orders/pages/OrderDetail/OrderContent.tsx',import.meta.url),'utf8');
+const body=source.split('const attachedOrderFiles = useMemo(() => {')[1]?.split('}, [order?.files, deliveredWorkFiles]);')[0];
+assert(body,'Attachment filter must exist');
+const attachments=new Function('order','deliveredWorkFiles',body.replace(/\(file: any\)/g,'(file)'));
+const task=(id,uploader,description='Файл задания')=>({id,file_type:'task',description,uploaded_by:{id:uploader}});
+test('client, admin, director and partner task files remain visible',()=>{const files=[task(1,1),task(2,28),task(3,25),task(4,9)];assert.deepEqual(attachments({client:{id:1},files},[]).map(f=>f.id),[1,2,3,4]);});
+test('legacy task attachments with an empty description remain visible',()=>assert.equal(attachments({files:[task(1,28,'')]},[]).length,1));
+test('work deliveries and chat files do not enter initial task attachments',()=>assert.deepEqual(attachments({files:[{...task(1,2),file_type:'solution'},{...task(2,2),file_type:'revision'},task(3,2,'chat_delivery_message_id:1'),task(4,2,'chat_message_id:2')]},[]),[]));
+test('current delivery IDs are excluded',()=>assert.deepEqual(attachments({files:[task(1,28)]},[{id:1}]),[]));
+test('missing file list is safe',()=>assert.deepEqual(attachments({},[]),[]));

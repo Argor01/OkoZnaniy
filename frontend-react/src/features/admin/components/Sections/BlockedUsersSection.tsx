@@ -1,3 +1,4 @@
+import { matchesUserSearch } from '@/utils/userSearch';
 import React, { useState } from 'react';
 import { Table, Button, Space, Tag, Modal, message, Tooltip, Input, Form, Select, Card, Typography } from 'antd';
 import { StopOutlined, CheckCircleOutlined, InfoCircleOutlined, ClockCircleOutlined, EyeOutlined, UnlockOutlined, SearchOutlined } from '@ant-design/icons';
@@ -35,11 +36,7 @@ export const BlockedUsersTable: React.FC<BlockedUsersTableProps> = ({
   const dataSource = users;
 
   const filteredData = dataSource.filter(user => {
-    const searchLower = searchText.toLowerCase();
-    const matchesSearch = 
-      (user.username || '').toLowerCase().includes(searchLower) ||
-      (user.email || '').toLowerCase().includes(searchLower) ||
-      `${user.first_name || ''} ${user.last_name || ''}`.toLowerCase().includes(searchLower);
+    const matchesSearch = matchesUserSearch(user, searchText);
     
     const matchesRole = roleFilter === 'all' || user.role === roleFilter;
     const matchesBlockType = blockTypeFilter === 'all' || user.block_duration === blockTypeFilter;
@@ -106,6 +103,9 @@ export const BlockedUsersTable: React.FC<BlockedUsersTableProps> = ({
         <Space>
           <div>
             <div><strong>{truncateDisplayName(record.username)}</strong></div>
+            {record.display_username && record.display_username !== record.username && (
+              <div><Text type="secondary">@{record.display_username}</Text></div>
+            )}
             <Text type="secondary" className={styles.blockedUsersUserMeta}>
               {truncateDisplayName(`${record.first_name || ''} ${record.last_name || ''}`.trim())}
             </Text>
@@ -221,7 +221,7 @@ export const BlockedUsersTable: React.FC<BlockedUsersTableProps> = ({
         
         <div className={styles.blockedUsersFiltersRow}>
           <Search
-            placeholder="Поиск по имени, email или username"
+            placeholder="user2972, @user2972, 2972, имя или email"
             allowClear
             className={styles.blockedUsersSearch}
             value={searchText}

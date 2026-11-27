@@ -27,6 +27,23 @@ import json
 logger = logging.getLogger(__name__)
 
 
+def _order_file_content_type(filename):
+    # Minimal container images may lack the system MIME database.
+    extension = filename.rsplit('.', 1)[-1].lower()
+    office_types = {
+        'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'doc': 'application/msword',
+        'xls': 'application/vnd.ms-excel',
+        'ppt': 'application/vnd.ms-powerpoint',
+        'odt': 'application/vnd.oasis.opendocument.text',
+        'ods': 'application/vnd.oasis.opendocument.spreadsheet',
+        'odp': 'application/vnd.oasis.opendocument.presentation',
+    }
+    return office_types.get(extension) or mimetypes.guess_type(filename)[0] or 'application/octet-stream'
+
+
 def _ensure_not_banned_for_contacts(user, action_detail):
     """Проверка бана за обмен контактами с авто-снятием истёкшего временного бана.
 
@@ -172,9 +189,13 @@ def _reserve_order_hold_if_needed(order, amount=None, prepayment_percent=100):
     base = amount if amount is not None else _order_payment_amount(order)
     quote = order_quote(base, client=order.client)
     full_hold = money(quote['base_amount'] + quote['service_fee'])
-    percent_value = 100 if prepayment_percent is None else int(prepayment_percent)
-    if percent_value not in (0, 25, 50, 75, 100):
-        raise ValueError('Предоплата может быть только 0%, 25%, 50%, 75% или 100%.')
+    try:
+        percent = Decimal('100') if prepayment_percent is None else Decimal(str(prepayment_percent))
+    except (ArithmeticError, TypeError, ValueError):
+        raise ValueError('Предоплата должна быть целым числом от 0 до 100%.') from None
+    if not percent.is_finite() or percent != percent.to_integral_value() or not 0 <= percent <= 100:
+        raise ValueError('Предоплата должна быть целым числом от 0 до 100%.')
+    percent_value = int(percent)
     target_hold = money(full_hold * Decimal(percent_value) / Decimal('100'))
     active_hold = money(_active_order_hold(order))
     if target_hold <= 0 or active_hold >= target_hold:
@@ -336,7 +357,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
     def create(self, request, *args, **kwargs):
-        if getattr(request.user, 'role', None) == 'partner' and not request.data.get('on_behalf_of'):
+        if getattr(request.user, 'role', None) in ('partner', 'manager') and not request.data.get('on_behalf_of'):
             return Response({'on_behalf_of': ['Выберите своего клиента или эксперта.']},
                             status=status.HTTP_400_BAD_REQUEST)
         blocked = _ensure_not_banned_for_contacts(request.user, '\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435')
@@ -370,6 +391,10 @@ class OrderViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             owner = self.request.user
             if target_id is not None:
+                if self.request.user.role == 'manager':
+                    from apps.users.agency_registration import eligible_agencies
+                    if eligible_agencies(self.request.user, target_id, lock=True).first() is None:
+                        raise ValidationError({'on_behalf_of': 'Агентство должно быть принято и назначено вам.'})
                 owner = User.objects.select_for_update().filter(pk=target_id, role__in=('client', 'expert'), is_active=True).first()
                 if (owner is None or getattr(owner, 'is_banned_for_contacts', False)
                         or (self.request.user.role == 'partner' and owner.partner_id != self.request.user.pk)):
@@ -380,6 +405,12 @@ class OrderViewSet(viewsets.ModelViewSet):
                     action='order_created_on_behalf', object_type='order', object_id=str(order.pk),
                     description='Заказ размещён от имени клиента или эксперта',
                     meta={'client_id': owner.pk, 'actor_role': self.request.user.role})
+
+            from django.conf import settings as django_settings
+            if (django_settings.VK_ORDER_BOT_ENABLED and order.status == 'new'
+                    and order.expert_id is None):
+                from vk_order_bot.tasks import broadcast_new_order
+                transaction.on_commit(lambda: broadcast_new_order.delay(order.pk))
 
     @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
     def partner_customers(self, request):
@@ -1458,14 +1489,20 @@ class OrderFileViewSet(viewsets.ModelViewSet):
             order_id=order_pk
         ).select_related('order', 'uploaded_by')
 
+    @transaction.atomic
     def perform_create(self, serializer):
         blocked = _ensure_not_banned_for_contacts(self.request.user, '\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435')
         if blocked is not None:
             raise PermissionDenied(blocked.data.get('detail'))
-        order = Order.objects.get(id=self.kwargs['order_pk'])
+        order = Order.objects.select_for_update().get(id=self.kwargs['order_pk'])
         from apps.admin_panel.models import AdminActionLog
         actor = self.request.user
-        delegated = (getattr(actor, 'role', None) in ('admin', 'director', 'partner')
+        manager_allowed = False
+        if actor.role == 'manager':
+            from apps.users.agency_registration import eligible_agencies
+            manager_allowed = eligible_agencies(actor, order.client_id, lock=True).first() is not None
+        delegated = (getattr(actor, 'role', None) in ('admin', 'director', 'partner', 'manager')
+                     and (actor.role != 'manager' or manager_allowed)
                      and (actor.role != 'partner' or (order.client.partner_id == actor.pk
                           and order.client.role in ('client', 'expert') and order.client.is_active
                           and not order.client.is_banned_for_contacts))
@@ -1480,11 +1517,27 @@ class OrderFileViewSet(viewsets.ModelViewSet):
             if not _is_order_action_allowed(order, actor, action_name):
                 raise PermissionDenied('Action is not available for the current order state.')
 
+        # Keep later uploads in the current delivery, including legacy/chat batches.
+        # The order lock also serializes uploads against acceptance.
+        if actor == order.expert and serializer.validated_data.get('file_type') in ('solution', 'revision') and order.status == 'review':
+            import re
+            from uuid import uuid4
+            from .services import current_delivery_files
+            existing = current_delivery_files(order)
+            match = re.search(r'chat_delivery_batch_id:([^\s;]+)', existing[0].description or '') if existing else None
+            batch_id = match.group(1) if match else uuid4().hex
+            if not match:
+                for item in existing:
+                    item.description = f'{item.description or ""}; chat_delivery_batch_id:{batch_id}'
+                    item.save(update_fields=['description'])
+            description = re.sub(r'chat_delivery_batch_id:[^\s;]+', '', serializer.validated_data.get('description', ''))
+            serializer.validated_data['description'] = f'{description.strip("; ")}; chat_delivery_batch_id:{batch_id}'
+
         order_file = serializer.save(
             order_id=self.kwargs['order_pk'],
             uploaded_by=self.request.user
         )
-        safe_call(NotificationService.notify_file_uploaded, order_file)
+        transaction.on_commit(lambda: safe_call(NotificationService.notify_file_uploaded, order_file))
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -1611,14 +1664,14 @@ class OrderFileViewSet(viewsets.ModelViewSet):
         _mark_received(order_file, request.user)
         
         # Получаем MIME-тип файла
-        content_type, _ = mimetypes.guess_type(order_file.file.name)
-        if not content_type:
-            content_type = 'application/octet-stream'
+        content_type = _order_file_content_type(order_file.file.name)
             
         # Создаем HTTP-ответ с файлом
-        response = FileResponse(file_handle, content_type=content_type)
+        response = FileResponse(
+            file_handle, content_type=content_type,
+            as_attachment=True, filename=order_file.filename(),
+        )
         response['Content-Length'] = order_file.file.size
-        response['Content-Disposition'] = f'attachment; filename="{order_file.filename()}"'
         
         return response
 
@@ -1634,14 +1687,14 @@ class OrderFileViewSet(viewsets.ModelViewSet):
         _mark_received(order_file, request.user)
 
         # Получаем MIME-тип файла
-        content_type, _ = mimetypes.guess_type(order_file.file.name)
-        if not content_type:
-            content_type = 'application/octet-stream'
+        content_type = _order_file_content_type(order_file.file.name)
 
         # Inline просмотр в браузере (если браузер умеет отображать данный тип)
-        response = FileResponse(file_handle, content_type=content_type)
+        response = FileResponse(
+            file_handle, content_type=content_type,
+            as_attachment=False, filename=order_file.filename(),
+        )
         response['Content-Length'] = order_file.file.size
-        response['Content-Disposition'] = f'inline; filename="{order_file.filename()}"'
 
         return response
 
@@ -1650,9 +1703,20 @@ class OrderCommentViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return OrderComment.objects.filter(
-            order_id=self.kwargs['order_pk']
+        order_pk = self.kwargs['order_pk']
+        user = self.request.user
+        order = get_object_or_404(Order, pk=order_pk)
+        is_participant = (
+            user.is_staff
+            or getattr(user, 'role', None) in ('admin', 'director', 'arbitrator')
+            or order.client_id == user.id
+            or order.expert_id == user.id
         )
+        # Раньше любой вошедший пользователь читал переписку по чужому
+        # заказу, подставив его номер в URL.
+        if not is_participant:
+            return OrderComment.objects.none()
+        return OrderComment.objects.filter(order_id=order_pk)
 
     def perform_create(self, serializer):
         blocked = _ensure_not_banned_for_contacts(self.request.user, '\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435')
@@ -1669,6 +1733,9 @@ class OrderCommentViewSet(viewsets.ModelViewSet):
         )
         safe_call(NotificationService.notify_new_comment, comment)
 
+BID_STAFF_ROLES = ('admin', 'director')
+
+
 class BidViewSet(viewsets.ModelViewSet):
     serializer_class = BidSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -1680,9 +1747,10 @@ class BidViewSet(viewsets.ModelViewSet):
 
         # Доступ к откликам:
         # - клиент (автор заказа) видит все отклики
-        # - staff видит все
+        # - staff, админ и директор видят все: у сотрудников роль, а не флаг is_staff,
+        #   и без этого в кабинете админа список откликов приходил пустым
         # - эксперт видит только свой отклик
-        if user.is_staff or order.client_id == user.id:
+        if user.is_staff or getattr(user, 'role', None) in BID_STAFF_ROLES or order.client_id == user.id:
             return Bid.objects.filter(order_id=order_id).select_related('expert', 'order')
 
         if getattr(user, 'role', None) == 'expert':

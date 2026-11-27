@@ -283,7 +283,9 @@ def change_user_role(request, user_id):
     try:
         user = User.objects.get(id=user_id)
         new_role = request.data.get('role')
-        if new_role in ['client', 'expert', 'partner', 'admin', 'director']:
+        if (new_role == 'manager' or user.role == 'manager') and request.user.role != 'director':
+            return Response({'error': 'Роль менеджера назначает только директор.'}, status=403)
+        if new_role in ['client', 'expert', 'partner', 'admin', 'director', 'manager']:
             old_role = user.role
             user.role = new_role
             user.save()
@@ -488,15 +490,33 @@ def reject_ready_work(request, work_id):
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def change_order_status(request, order_id):
-    """Изменить статус заказа"""
-    try:
-        order = Order.objects.get(id=order_id)
+    """Generic status updates cannot bypass the restoration safety checks."""
+    from django.db import transaction
+    with transaction.atomic():
+        order = get_object_or_404(Order.objects.select_for_update(), pk=order_id)
         new_status = request.data.get('status')
+        if not isinstance(new_status, str) or new_status not in dict(Order.STATUS_CHOICES):
+            return Response({'detail': 'Недопустимый статус заказа.'}, status=400)
+        if order.status in {'cancelled', 'canceled'} and new_status != order.status:
+            return Response({'detail': 'Для отменённого заказа используйте «Восстановить» с проверкой резерва и указанием причины.'}, status=409)
         order.status = new_status
-        order.save()
+        order.save(update_fields=['status', 'updated_at'])
         return Response({'message': 'Статус заказа изменен'})
-    except Order.DoesNotExist:
-        return Response({'error': 'Заказ не найден'}, status=404)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAdminUser])
+def restore_order(request, order_id):
+    from apps.orders.restoration import preview_order_restoration, restore_order as apply_restoration, RestorationError
+    try:
+        if request.method == 'GET':
+            order = get_object_or_404(Order.objects.select_related('client', 'expert'), pk=order_id)
+            return Response(preview_order_restoration(order, request.user))
+        order, audit, already_applied = apply_restoration(order_id, request.user, request.data)
+        return Response({'order': OrderSerializer(order, context={'request': request}).data,
+                         'restoration_id': audit.pk, 'already_applied': already_applied})
+    except RestorationError as exc:
+        return Response({'detail': exc.detail, 'code': exc.code}, status=exc.status)
 
 
 # ============= ПОДДЕРЖКА =============

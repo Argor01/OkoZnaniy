@@ -18,19 +18,23 @@ interface PartnersSectionProps {
   partners: Partner[];
   loading: boolean;
   onView: (partner: Partner) => void;
+  scope?: 'admin' | 'manager';
+  userId?: number;
+  onRowsChange?: (partners: Partner[]) => void;
 }
 const money = (amount: number | string) => Number(amount || 0).toLocaleString('ru-RU', { style: 'currency', currency: 'RUB' });
 const reportKey = ['admin-partners-period'];
 
-export const PartnersSection: React.FC<PartnersSectionProps> = ({ onView }) => {
+export const PartnersSection: React.FC<PartnersSectionProps> = ({ onView, scope = 'admin', userId, onRowsChange }) => {
   const [period, setPeriod] = useState<[Dayjs, Dayjs] | null>(null);
   const [page, setPage] = useState(1);
   const start = period?.[0].format('YYYY-MM-DD');
   const end = period?.[1].format('YYYY-MM-DD');
   const report = useQuery({
-    queryKey: [...reportKey, start || '', end || ''],
+    queryKey: [scope === 'manager' ? 'manager-partners-period' : reportKey[0], userId || 0, start || '', end || ''],
+    refetchInterval: scope === 'manager' ? 15000 : false,
     queryFn: async ({ signal }): Promise<ReportPartner[]> => {
-      const response = await apiClient.get(API_ENDPOINTS.admin.finance.partners, {
+      const response = await apiClient.get(scope === 'manager' ? '/users/manager_partners/' : API_ENDPOINTS.admin.finance.partners, {
         params: { start_date: start, end_date: end }, signal,
       });
       if (!Array.isArray(response.data)) throw new Error('Некорректный ответ сервера');
@@ -38,6 +42,7 @@ export const PartnersSection: React.FC<PartnersSectionProps> = ({ onView }) => {
     },
   });
   const rows = report.isError ? [] : report.data || [];
+  React.useEffect(() => { onRowsChange?.(report.isError ? [] : report.data || []); }, [report.data, report.isError, onRowsChange]);
   const totalTurnover = rows.reduce((total, partner) => total + Math.round(Number(partner.total_turnover || 0) * 100), 0) / 100;
   const columns: TableColumnsType<ReportPartner> = [
     { title: 'Партнёр', dataIndex: 'username', key: 'username', width: 210,
@@ -46,7 +51,7 @@ export const PartnersSection: React.FC<PartnersSectionProps> = ({ onView }) => {
         <div className={styles.partnerEmail}>{partner.email}</div>
       </div>,
     },
-    { title: 'Менеджер (администратор)', key: 'manager', width: 240,
+    { title: 'Менеджер', key: 'manager', width: 240,
       render: (_, partner) => <span title="Назначение изменяет только директор">{partner.manager?.name || 'Не назначен'}</span>,
     },
     { title: 'Оборот', dataIndex: 'total_turnover', key: 'total_turnover', width: 160,
@@ -89,6 +94,7 @@ export const PartnersSection: React.FC<PartnersSectionProps> = ({ onView }) => {
         <label htmlFor="partner-period-start">Период начислений</label>
         <DatePicker.RangePicker
           id={{ start: 'partner-period-start', end: 'partner-period-end' }} locale={ruRU}
+          popupClassName={scope === 'manager' ? 'manager-date-popup' : undefined}
           value={period} format="DD.MM.YYYY" allowClear placeholder={['Начало периода', 'Конец периода']}
           presets={[
             { label: 'Сегодня', value: [dayjs(), dayjs()] },
@@ -101,7 +107,7 @@ export const PartnersSection: React.FC<PartnersSectionProps> = ({ onView }) => {
         <Button onClick={() => { setPeriod(null); setPage(1); }} disabled={!period}>За всё время</Button>
       </div>
       <div className={styles.turnoverSummary} aria-live="polite">
-        <span>Общий оборот всех партнёров</span>
+        <span>{scope === 'manager' ? 'Общий оборот назначенных партнёров' : 'Общий оборот всех партнёров'}</span>
         <strong>{report.isError ? 'Недоступен' : report.isPending || report.isFetching ? 'Загрузка…' : money(totalTurnover)}</strong>
       </div>
     </div>
@@ -112,6 +118,7 @@ export const PartnersSection: React.FC<PartnersSectionProps> = ({ onView }) => {
     {report.isError && <Alert type="error" showIcon message="Не удалось загрузить статистику партнёров" action={<Button onClick={() => report.refetch()}>Повторить</Button>} />}
     <Card className={styles.partnersCard}>
       <Table<ReportPartner>
+        showSorterTooltip={scope === 'manager' ? false : undefined}
         columns={columns} dataSource={rows} rowKey="id" loading={report.isPending || report.isFetching}
         pagination={{ current: page, onChange: setPage, pageSize: undefined, defaultPageSize: TABLE_CONSTANTS.DEFAULT_PAGE_SIZE, showSizeChanger: true, showQuickJumper: true, showTotal: (total, range) => `${range[0]}-${range[1]} из ${total} партнёров` }}
         scroll={{ x: 1800 }} locale={{ emptyText: report.isError ? 'Статистика недоступна' : 'Партнёры не найдены' }} className={styles.partnersTable}

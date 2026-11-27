@@ -76,9 +76,9 @@ const ClientStatistics: React.FC = () => {
       {picker}
       <Text type="secondary" className={styles.hint}>
         {period.date_from || period.date_to
-          ? 'Показатели за выбранный период: клиенты считаются по дате регистрации, заказы — по дате создания. '
-          : 'Сводные показатели по клиентам платформы за всё время. '}
-        «Клиент с заказом» — пользователь с ролью «клиент», разместивший хотя бы один заказ.
+          ? 'Период по Москве: клиенты — по дате регистрации, заказы — по дате создания. '
+          : 'Показатели за всё время. '}
+        Всего заказов — все роли, как в таблице «Заказы». Заказы клиентов — только роль «клиент». Конверсия и клиенты без заказов — среди зарегистрированных за выбранный период, с заказами в этом же периоде.
       </Text>
 
       <Row gutter={[16, 16]} className={styles.statsRow}>
@@ -95,7 +95,7 @@ const ClientStatistics: React.FC = () => {
         <Col xs={24} sm={12} lg={6}>
           <Card className={styles.statCard}>
             <Statistic
-              title="Клиентов разместили заказ"
+              title="Из зарегистрированных разместили заказ"
               value={data.clients_with_orders}
               prefix={<FileAddOutlined />}
               className={styles.statisticWithOrders}
@@ -110,6 +110,9 @@ const ClientStatistics: React.FC = () => {
               prefix={<ShoppingOutlined />}
               className={styles.statisticOrders}
             />
+            <Text type="secondary">
+              Заказов клиентов: {data.client_orders}. Клиентов-заказчиков: {data.ordering_clients}.
+            </Text>
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
@@ -148,7 +151,7 @@ const ClientStatistics: React.FC = () => {
             <Col xs={24} sm={12}>
               <Card className={styles.statCard}>
                 <Statistic
-                  title="Клиентов без заказов"
+                  title="Из зарегистрированных без заказов"
                   value={data.clients_without_orders}
                   prefix={<UserDeleteOutlined />}
                   className={styles.statisticNeutral}
@@ -198,7 +201,7 @@ const ClientStatistics: React.FC = () => {
               <span className={styles.legendItem}>
                 <PercentageOutlined className={styles.legendIcon} />
                 <Text>
-                  Конверсия = клиенты с заказами / все зарегистрированные клиенты
+                  Конверсия = зарегистрированные за период клиенты с заказом в этом же периоде / все клиенты, зарегистрированные за период. Без дат — за всё время.
                 </Text>
               </span>
               <span className={styles.legendItem}>

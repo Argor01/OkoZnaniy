@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 class Roles(models.TextChoices):
@@ -12,6 +13,7 @@ class Roles(models.TextChoices):
     ADMIN = 'admin'
     DIRECTOR = 'director'
     PARTNER = 'partner'
+    MANAGER = 'manager'
 
 class User(AbstractUser):
     last_seen = models.DateTimeField(null=True, blank=True, editable=False, verbose_name="Last activity")
@@ -70,6 +72,13 @@ class User(AbstractUser):
                 check=models.Q(pending_balance__gte=0),
                 name='user_pending_balance_non_negative',
             ),
+            # Одна почта — один активный аккаунт, без учёта регистра. Дубль ломает вход
+            # по почте и сброс пароля, поэтому его не пропускает сама база.
+            models.UniqueConstraint(
+                Lower('email'),
+                condition=models.Q(is_active=True) & ~models.Q(email=''),
+                name='user_active_email_ci_unique',
+            ),
         ]
     
     # Поля профиля специалиста
@@ -93,7 +102,7 @@ class User(AbstractUser):
     # Поля партнерской системы
     partner_manager = models.ForeignKey(
         'self', null=True, blank=True, on_delete=models.SET_NULL,
-        related_name='managed_partners', limit_choices_to={'role': 'admin'},
+        related_name='managed_partners', limit_choices_to={'role': 'manager'},
         verbose_name='Менеджер партнера',
     )
     referral_code = models.CharField(max_length=20, unique=True, blank=True, null=True, verbose_name="Реферальный код")
@@ -370,3 +379,39 @@ class Friendship(models.Model):
 
     def __str__(self):
         return f'{self.from_user.username} -> {self.to_user.username}'
+
+
+class Agency(models.Model):
+    """Отдельный рабочий список агентств; не связан с назначениями партнёров."""
+    class Status(models.TextChoices):
+        NEW = 'new', 'Новый'
+        REVIEW = 'review', 'На рассмотрении'
+        REJECTED = 'rejected', 'Отказ'
+        ACCEPTED = 'accepted', 'Принят'
+
+    client_account = models.OneToOneField(User, null=True, blank=True, on_delete=models.PROTECT,
+        related_name='registered_agency', verbose_name='Аккаунт агентства', limit_choices_to={'role': 'client'})
+    status = models.CharField('Статус', max_length=20, choices=Status.choices, default=Status.NEW)
+    name = models.CharField('Название агентства', max_length=300)
+    assigned_manager = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='assigned_agencies', limit_choices_to={'role': 'manager'}, verbose_name='Назначенный менеджер')
+    comments = models.TextField('Комментарии', blank=True, default='', max_length=5000)
+    # Источник «avito»: агентство создано импортом объявлений, которые менеджер собрал
+    # в своём браузере. Продавец склеивается по имени, его объявления лежат в avito_listings.
+    source = models.CharField('Источник', max_length=20, default='manual')
+    avito_url = models.URLField('Ссылка на Авито', max_length=500, blank=True, default='')
+    avito_seller = models.CharField('Продавец на Авито (ключ)', max_length=300, blank=True, default='', db_index=True)
+    city = models.CharField('Город', max_length=200, blank=True, default='')
+    avito_listings = models.JSONField('Объявления на Авито', default=list, blank=True)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='created_agencies', verbose_name='Добавил')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Агентство'
+        verbose_name_plural = 'Агентства'
+        ordering = ['name', 'id']
+
+    def __str__(self):
+        return self.name

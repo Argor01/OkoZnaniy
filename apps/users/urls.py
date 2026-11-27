@@ -2,8 +2,11 @@ from django.contrib import admin
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from . import views, vkid
+from .admin_client_registration import AdminRegisterClientView
 from .account_security import PasswordSecurityView
 from .cookie_views import CookieTokenRefreshView, CookieLogoutView
+from .agencies import AgencyViewSet
+from .manager_turnovers import ManagerTurnoversView
 
 """config URL Configuration
 
@@ -22,9 +25,12 @@ Including another URLconf
 """
 
 router = DefaultRouter()
+router.register('agencies', AgencyViewSet, basename='manager-agency')
 router.register('', views.UserViewSet)
 
 urlpatterns = [
+    path('manager_turnovers/', ManagerTurnoversView.as_view(), name='manager-turnovers'),
+    path('admin_register_client/', AdminRegisterClientView.as_view(), name='admin-register-client'),
     path('password/change/', PasswordSecurityView.as_view(), name='password-change'),
     path('password/recovery/', PasswordSecurityView.as_view(operation='request'), name='password-recovery'),
     path('password/recovery/confirm/', PasswordSecurityView.as_view(operation='confirm'), name='password-recovery-confirm'),

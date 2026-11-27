@@ -115,6 +115,17 @@ class UserViewSet(viewsets.ModelViewSet):
     # точки/пробелы, а из карточки заказа также может прилетать числовой id.
     lookup_value_regex = '[^/]+'
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if getattr(user, 'role', None) == 'manager':
+            if not user.is_active:
+                return queryset.none()
+            if self.action in ('update', 'partial_update', 'destroy'):
+                return queryset.filter(pk=user.pk)
+            return queryset.filter(models.Q(pk=user.pk) | models.Q(role='partner', partner_manager=user))
+        return queryset
+
     def get_object(self):
         """Ищем пользователя и по username, и по числовому id.
 
@@ -667,6 +678,15 @@ class UserViewSet(viewsets.ModelViewSet):
         return Response(partners_data)
 
     @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
+    def manager_partners(self, request):
+        """Read-only report; scope comes from the authenticated manager, never URL params."""
+        if request.user.role != 'manager' or not request.user.is_active:
+            return Response({'detail': 'Доступно только активному менеджеру.'}, status=status.HTTP_403_FORBIDDEN)
+        from .partner_admin import partner_rows
+        partners = User.objects.filter(role='partner', partner_manager=request.user)
+        return Response(partner_rows(self, request, partners_queryset=partners))
+
+    @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
     def admin_partners(self, request):
         """Получение списка всех партнеров для админки"""
         user = request.user
@@ -684,7 +704,7 @@ class UserViewSet(viewsets.ModelViewSet):
         if request.user.role not in ('admin', 'director'):
             return Response({'error': 'Доступно только администраторам и директорам'}, status=status.HTTP_403_FORBIDDEN)
         from .partner_admin import manager_data
-        managers = User.objects.filter(role='admin', is_active=True).order_by('first_name', 'last_name', 'username')
+        managers = User.objects.filter(role='manager', is_active=True).order_by('first_name', 'last_name', 'username')
         return Response([manager_data(manager) for manager in managers])
 
     @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
@@ -757,7 +777,7 @@ class UserViewSet(viewsets.ModelViewSet):
 
         if 'partner_manager_id' in request.data:
             if user.role != 'director':
-                return Response({'error': 'Назначать администратора партнёру может только директор.'}, status=status.HTTP_403_FORBIDDEN)
+                return Response({'error': 'Назначать менеджера партнёру может только директор.'}, status=status.HTTP_403_FORBIDDEN)
             from .partner_admin import validate_manager
             partner.partner_manager = validate_manager(partner, request.data['partner_manager_id'])
 
@@ -842,7 +862,7 @@ class UserViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated])
     def recent_users(self, request):
         """Получение последних активных пользователей для раздела 'Мои друзья'"""
-        recent = User.objects.filter(
+        recent = self.get_queryset().filter(
             is_active=True,
             last_login__isnull=False
         ).exclude(
@@ -857,7 +877,7 @@ class UserViewSet(viewsets.ModelViewSet):
         """Список всех пользователей на платформе"""
         from apps.users.models import Friendship
         search = request.query_params.get('search', '').strip()
-        users = User.objects.filter(is_active=True).exclude(id=request.user.id)
+        users = self.get_queryset().filter(is_active=True).exclude(id=request.user.id)
         if search:
             users = users.filter(
                 models.Q(username__icontains=search) |
@@ -877,7 +897,7 @@ class UserViewSet(viewsets.ModelViewSet):
         """Список друзей текущего пользователя"""
         from apps.users.models import Friendship
         friend_ids = Friendship.objects.filter(from_user=request.user).values_list('to_user_id', flat=True)
-        friends = User.objects.filter(id__in=friend_ids, is_active=True).order_by('-last_login')
+        friends = self.get_queryset().filter(id__in=friend_ids, is_active=True).order_by('-last_login')
         serializer = self.get_serializer(friends, many=True)
         data = serializer.data
         for item in data:
@@ -889,7 +909,7 @@ class UserViewSet(viewsets.ModelViewSet):
         """Добавить пользователя в друзья"""
         from apps.users.models import Friendship
         try:
-            target = User.objects.get(pk=pk, is_active=True)
+            target = self.get_queryset().get(pk=pk, is_active=True)
         except User.DoesNotExist:
             return Response({'error': 'Пользователь не найден'}, status=status.HTTP_404_NOT_FOUND)
         if target == request.user:
@@ -982,6 +1002,8 @@ class UserViewSet(viewsets.ModelViewSet):
             if numeric.isdigit() and len(numeric) < 19:
                 query |= models.Q(pk=int(numeric)) | models.Q(vk_id=int(numeric))
                 query |= models.Q(socialaccount__provider='vk', socialaccount__uid=numeric)
+            from .search import display_username_query
+            query |= display_username_query(users, term)
             users = users.filter(query).distinct()
         data = self.get_serializer(users, many=True).data
         for row, account in zip(data, users):
@@ -997,7 +1019,7 @@ class UserViewSet(viewsets.ModelViewSet):
         from decimal import Decimal
         from apps.orders.models import Transaction, TransactionType
         from apps.wallet.policy import order_quote, order_payment_amount, money
-        orders = Order.objects.select_related('client', 'expert').order_by('-created_at', '-id')
+        orders = Order.objects.select_related('client', 'client__partner', 'expert').order_by('-created_at', '-id')
         # A single aggregate rather than several wallet queries for every row.
         movements = Transaction.objects.filter(user_id=models.F('order__client_id'),
             type__in=[TransactionType.HOLD, TransactionType.PURCHASE, TransactionType.REFUND]
@@ -1017,6 +1039,10 @@ class UserViewSet(viewsets.ModelViewSet):
                 'created_at': order.created_at, 'budget': order.budget, 'price_type': order.price_type,
                 'client': {'id': order.client_id, 'username': order.client.username},
                 'expert': {'id': order.expert_id, 'username': order.expert.username} if order.expert_id else None,
+                'partner': {'id': order.client.partner_id, 'username': order.client.partner.username,
+                            'display_username': order.client.partner.display_username,
+                            'first_name': order.client.partner.first_name, 'last_name': order.client.partner.last_name}
+                           if order.client.partner_id else None,
                 'agreed_quote': quote, 'paid_amount': str(money(max(Decimal('0'), paid.get(order.pk, Decimal('0')))))})
         return Response(rows)
 
@@ -1548,9 +1574,8 @@ def google_callback(request):
         email = social_account.extra_data.get('email', user.email)
         
         # Обновляем email пользователя если он не был установлен
-        if not user.email and email:
-            user.email = email
-            user.save()
+        from .receipt_email import remember_receipt_email
+        remember_receipt_email(user, email)
     except SocialAccount.DoesNotExist:
         pass
     

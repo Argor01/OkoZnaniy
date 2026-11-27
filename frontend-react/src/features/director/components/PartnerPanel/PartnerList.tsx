@@ -75,7 +75,7 @@ const PartnerList: React.FC = () => {
       apiClient.patch(`/users/${id}/admin_update_partner/`, { partner_manager_id: managerId }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['director-partners'] });
-      message.success('Администратор назначен');
+      message.success('Назначение менеджера сохранено');
     },
     onError: () => message.error('Назначение не сохранено. Обновите список и попробуйте снова.'),
   });
@@ -185,13 +185,13 @@ const PartnerList: React.FC = () => {
   };
 
   const columns: ColumnsType<Partner> = [
-    { title: 'Администратор', key: 'manager', width: 260,
+    { title: 'Менеджер', key: 'manager', width: 260,
       render: (_, partner) => {
         const options = (managers.data || []).map(manager => ({ value: manager.id, label: `${manager.name}${manager.email ? ' · ' + manager.email : ''}` }));
         if (partner.manager && !options.some(item => item.value === partner.manager?.id)) {
           options.push({ value: partner.manager.id, label: `${partner.manager.name} (недоступен для назначения)` });
         }
-        return <Select<number> aria-label={`Администратор партнёра ${partner.email}`} style={{ width: '100%' }}
+        return <Select<number> aria-label={`Менеджер партнёра ${partner.email}`} style={{ width: '100%' }}
           placeholder="Не назначен" allowClear showSearch optionFilterProp="label" options={options}
           value={partner.manager?.id} loading={managers.isFetching || (assignment.isPending && assignment.variables?.id === partner.id)}
           disabled={managers.isPending || managers.isError || assignment.isPending}

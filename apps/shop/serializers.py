@@ -5,6 +5,27 @@ from django.conf import settings
 from apps.catalog.serializers import SubjectSerializer, WorkTypeSerializer
 from .models import Purchase, ReadyWork, ReadyWorkFile
 
+MAX_DESCRIPTION = 200_000
+
+
+def clean_description(value, content_format):
+    """Описание в формате «html» чистим тем же фильтром, что статьи (абзацы, заголовки,
+    списки, ссылки), обычный текст — как раньше, без тегов."""
+    from html import unescape
+    from apps.knowledge.article_content import clean_article_html
+    value = value or ''
+    if len(value) > MAX_DESCRIPTION:
+        raise serializers.ValidationError({'description': 'Описание слишком большое: максимум 200 000 символов с разметкой.'})
+    if content_format == 'html':
+        body, text = clean_article_html(value)
+        if not text.strip():
+            raise serializers.ValidationError({'description': 'Добавьте описание работы.'})
+        return body
+    text = strip_tags(unescape(value)).strip()
+    if not text:
+        raise serializers.ValidationError({'description': 'Добавьте описание работы.'})
+    return text
+
 
 class AuthorSerializer(serializers.ModelSerializer):
     name = serializers.SerializerMethodField()
@@ -57,7 +78,7 @@ class ReadyWorkSerializer(serializers.ModelSerializer):
     class Meta:
         model = ReadyWork
         fields = [
-            'id', 'title', 'description', 'price', 'subject', 'work_type',
+            'id', 'title', 'description', 'content_format', 'price', 'subject', 'work_type',
             'subject_name', 'work_type_name', 'author',
             'author_name', 'author_avatar', 'preview', 'rating',
             'reviewsCount', 'viewsCount', 'purchasesCount', 'is_favorite',
@@ -146,7 +167,8 @@ class ReadyWorkSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data['description'] = strip_tags(data.get('description') or '')
+        if instance.content_format != 'html':
+            data['description'] = strip_tags(data.get('description') or '')
         return data
 
     def create(self, validated_data):
@@ -165,12 +187,13 @@ class CreateReadyWorkSerializer(serializers.ModelSerializer):
     class Meta:
         model = ReadyWork
         fields = [
-            'title', 'description', 'price', 'subject', 'work_type',
+            'title', 'description', 'content_format', 'price', 'subject', 'work_type',
             'preview', 'work_files',
         ]
 
-    def validate_description(self, value):
-        return strip_tags(value or '')
+    def validate(self, attrs):
+        attrs['description'] = clean_description(attrs.get('description'), attrs.get('content_format', 'plain'))
+        return attrs
 
     def create(self, validated_data):
         work_files = validated_data.pop('work_files', [])
@@ -195,6 +218,100 @@ class CreateReadyWorkSerializer(serializers.ModelSerializer):
             )
 
         return work
+
+
+
+class UpdateReadyWorkSerializer(serializers.ModelSerializer):
+    """Editable content only; ownership, moderation and sales are not writable."""
+    preview = serializers.ImageField(required=False, allow_null=True)
+    work_files = serializers.ListField(
+        child=serializers.FileField(), required=False, write_only=True,
+    )
+    remove_file_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, write_only=True,
+    )
+    remove_preview = serializers.BooleanField(required=False, write_only=True)
+    expected_updated_at = serializers.DateTimeField(required=False, write_only=True)
+
+    class Meta:
+        model = ReadyWork
+        fields = [
+            'title', 'description', 'content_format', 'price', 'subject', 'work_type', 'preview',
+            'work_files', 'remove_file_ids', 'remove_preview', 'expected_updated_at',
+        ]
+
+    def validate_price(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('Цена должна быть больше нуля.')
+        return value
+
+    def _clean_description_attrs(self, attrs):
+        if 'description' in attrs:
+            fmt = attrs.get('content_format', getattr(self.instance, 'content_format', 'plain'))
+            attrs['description'] = clean_description(attrs['description'], fmt)
+        else:
+            # Формат меняется только вместе с текстом, иначе старый текст прочитается неверно.
+            attrs.pop('content_format', None)
+        return attrs
+
+    def validate_preview(self, value):
+        if value and value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError('Максимальный размер обложки: 5 МБ.')
+        return value
+
+    def validate(self, attrs):
+        expected = attrs.pop('expected_updated_at', None)
+        if expected is not None and expected != self.instance.updated_at:
+            raise serializers.ValidationError(
+                'Работа уже изменена в другой вкладке. Обновите страницу перед сохранением.'
+            )
+        removed = set(attrs.get('remove_file_ids', []))
+        existing = set(self.instance.files.values_list('id', flat=True))
+        if not removed.issubset(existing):
+            raise serializers.ValidationError({'remove_file_ids': 'Файл не принадлежит этой работе.'})
+        uploads = attrs.get('work_files', [])
+        count = len(existing - removed) + len(uploads)
+        if not count:
+            raise serializers.ValidationError({'work_files': 'Оставьте хотя бы один файл работы.'})
+        maximum = getattr(settings, 'MAX_READY_WORK_FILES', 5)
+        if count > maximum:
+            raise serializers.ValidationError({'work_files': f'Максимум файлов на работу: {maximum}.'})
+        allowed = getattr(settings, 'ALLOWED_EXTENSIONS', [])
+        max_size = getattr(settings, 'MAX_UPLOAD_SIZE', 50 * 1024 * 1024)
+        for upload in uploads:
+            extension = upload.name.rsplit('.', 1)[-1].lower() if '.' in upload.name else ''
+            if allowed and extension not in allowed:
+                raise serializers.ValidationError({'work_files': 'Неподдерживаемый формат файла.'})
+            if upload.size > max_size:
+                raise serializers.ValidationError({'work_files': 'Максимальный размер файла: 50 МБ.'})
+            if len(upload.name) > 255:
+                raise serializers.ValidationError({'work_files': 'Имя файла слишком длинное.'})
+        if attrs.get('remove_preview') and attrs.get('preview'):
+            raise serializers.ValidationError({'preview': 'Выберите замену или удаление обложки.'})
+        return self._clean_description_attrs(attrs)
+
+    def update(self, instance, validated_data):
+        uploads = validated_data.pop('work_files', [])
+        removed = validated_data.pop('remove_file_ids', [])
+        if validated_data.pop('remove_preview', False):
+            validated_data['preview'] = None
+        if not self.context['request'].user.is_staff:
+            moderated = getattr(settings, 'READY_WORK_MODERATION_ENABLED', False)
+            validated_data['moderation_status'] = (
+                ReadyWork.ModerationStatus.PENDING if moderated else ReadyWork.ModerationStatus.APPROVED
+            )
+            validated_data['is_active'] = not moderated
+        instance = super().update(instance, validated_data)
+        # Remove associations, never stored bytes: past purchases reference the
+        # originally delivered file and must remain downloadable.
+        instance.files.filter(id__in=removed).delete()
+        for upload in uploads:
+            ReadyWorkFile.objects.create(
+                work=instance, name=upload.name, file=upload,
+                file_type=upload.content_type or '', file_size=upload.size,
+            )
+        instance._prefetched_objects_cache = {}
+        return instance
 
 
 class PurchaseSerializer(serializers.ModelSerializer):

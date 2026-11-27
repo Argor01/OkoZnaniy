@@ -71,9 +71,27 @@
 }
 
 .description {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
   margin-bottom: 12px;
   min-height: 40px;
+  color: var(--color-text-secondary, #667085);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.description.description :global(p),
+.description.description :global(div),
+.description.description :global(h2),
+.description.description :global(h3),
+.description.description :global(ul),
+.description.description :global(ol),
+.description.description :global(blockquote) {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
 }
 
 .purchaseInfo {

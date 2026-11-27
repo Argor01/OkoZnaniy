@@ -118,7 +118,7 @@ export interface Employee {
   last_name: string;
   middle_name?: string;
   phone?: string;
-  role: 'admin' | 'arbitrator' | 'partner' | 'expert' | 'client';
+  role: 'admin' | 'arbitrator' | 'partner' | 'expert' | 'client' | 'manager';
   is_active?: boolean;
   date_joined: string;
   last_login?: string;
@@ -160,7 +160,7 @@ export interface RegisterEmployeeRequest {
   first_name: string;
   last_name: string;
   phone?: string;
-  role: 'admin' | 'arbitrator' | 'partner' | 'expert';
+  role: 'admin' | 'arbitrator' | 'partner' | 'expert' | 'manager';
   password?: string;
   username?: string;
   city?: string; // Город проживания для партнеров
@@ -198,6 +198,7 @@ export interface NetProfit {
   income: number;
   expense: number;
   expert_payments?: number;
+  partner_payments?: number;
   previous_period?: number;
   previousPeriod?: number;
   change?: number;
@@ -320,6 +321,8 @@ export interface ClientStatistics {
   clients_without_orders: number;
   conversion_rate: number;
   total_orders: number;
+  client_orders: number;
+  ordering_clients: number;
   completed_orders: number;
   cancelled_orders: number;
   average_order_value: number | null;

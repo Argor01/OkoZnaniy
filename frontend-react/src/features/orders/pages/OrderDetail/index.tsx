@@ -65,6 +65,8 @@ const OrderDetail: React.FC = () => {
     handleDrag,
     handleDrop,
     handleFileInput,
+    handleTaskFileInput,
+    handleTaskFileDrop,
     navigate,
     location,
   } = useOrderDetail(orderId);
@@ -286,6 +288,8 @@ const OrderDetail: React.FC = () => {
               onDrag={handleDrag}
               onDrop={handleDrop}
               onFileInput={handleFileInput}
+              onTaskFileInput={handleTaskFileInput}
+              onTaskFileDrop={handleTaskFileDrop}
               onDownloadFile={handleDownloadFile}
               onDeleteOrderFile={handleDeleteOrderFile}
               onDeliveredFilesResolved={handleDeliveredFilesResolved}
@@ -441,6 +445,7 @@ const OrderDetail: React.FC = () => {
               bidsLoading={bidsLoading}
               isMobile={isMobile}
               isOrderOwner={isOrderOwner}
+              viewerRole={userProfile?.role}
               openedFromChat={openedFromChat}
               assigningExpertId={assigningExpertId}
               expertReview={expertReview}

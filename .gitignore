@@ -217,3 +217,12 @@ key.pem
 *.bak
 *.bak-*
 *.bak.*
+
+# secrets and local copies
+.env*
+!.env.example
+!.env*.example
+*.bak
+*.bak_*
+*.bak.*
+backups/

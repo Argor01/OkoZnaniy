@@ -1,3 +1,4 @@
+import { articleText } from '@/features/knowledge/components/articleContent';
 import { LastSeen } from '@/components/LastSeen';
 import type { FC } from 'react';
 import { useState, useMemo } from 'react';
@@ -587,7 +588,7 @@ const UserProfile: FC = () => {
                           {article.subject && <Tag color="green">{article.subject}</Tag>}
                         </div>
                         <Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ marginTop: 6, marginBottom: 0 }}>
-                          {article.description}
+                          {articleText(article.description, article.content_format)}
                         </Paragraph>
                       </div>
                     ))}

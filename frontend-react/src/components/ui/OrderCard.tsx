@@ -14,6 +14,8 @@ import {
   ShareAltOutlined,
   ReadOutlined
 } from '@ant-design/icons';
+import ArticleBody from '@/features/knowledge/components/ArticleBody';
+import { orderDescriptionHtml } from '@/features/orders/utils/description';
 import { Order, OrderFile } from '@/features/orders/types/orders';
 import { ORDER_STATUS_COLORS, ORDER_STATUS_LABELS } from '@/utils/constants';
 import { formatCurrency, getDisplayUsername, truncateFileName } from '@/utils/formatters';
@@ -176,12 +178,11 @@ export const OrderCard: React.FC<OrderCardProps> = ({
       </div>
 
       {order.description && (
-        <Paragraph 
-          ellipsis={{ rows: 2 }}
+        <ArticleBody
           className={styles.orderDescription}
-        >
-          {order.description}
-        </Paragraph>
+          value={orderDescriptionHtml(order.description, order.content_format)}
+          format="html"
+        />
       )}
       
       {order.files && order.files.length > 0 && (

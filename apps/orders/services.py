@@ -78,7 +78,7 @@ class OrderActionService:
             'can_accept_assignment': is_invited_expert and order.status == 'awaiting_expert_acceptance' and not is_contact_banned,
             'can_decline_assignment': is_invited_expert and order.status == 'awaiting_expert_acceptance' and not is_contact_banned,
             'can_upload_task_files': is_client and not is_closed and not is_contact_banned,
-            'can_upload_work': is_expert and order.status in cls.EXPERT_WORK_STATUSES and not deadline_is_overdue and not is_contact_banned,
+            'can_upload_work': is_expert and not is_contact_banned and (order.status == 'review' or (order.status in cls.EXPERT_WORK_STATUSES and not deadline_is_overdue)),
             'can_submit_work': is_expert and order.status in {'in_progress', 'revision'} and not deadline_is_overdue and not is_contact_banned,
             'can_approve_work': is_client and order.status in cls.CLIENT_REVIEW_STATUSES and not is_contact_banned,
             'can_request_revision': is_client and order.status in cls.CLIENT_REVIEW_STATUSES and not is_contact_banned,

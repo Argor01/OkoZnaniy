@@ -6,6 +6,8 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 
+import ArticleEditor from '@/features/knowledge/components/ArticleEditor';
+import { articleText, cleanArticleHtml } from '@/features/knowledge/components/articleContent';
 import { catalogApi } from '@/features/common/api/catalog';
 import { ordersApi } from '@/features/orders/api/orders';
 import { CreateOrderRequest } from '@/features/orders/types/orders';
@@ -137,7 +139,8 @@ const CreateOrder: React.FC<{ onBehalfOf?: number }> = ({ onBehalfOf }) => {
                 const orderData: CreateOrderRequest = {
                   on_behalf_of: onBehalfOf,
                   title: values.title,
-                  description: values.description,
+                  description: cleanArticleHtml(values.description || ''),
+                  content_format: 'html',
                   deadline: deadlineWithTime.toISOString(),
                   subject_id: values.subject,
                   work_type_id: values.work_type,
@@ -390,13 +393,21 @@ const CreateOrder: React.FC<{ onBehalfOf?: number }> = ({ onBehalfOf }) => {
             
             <Form.Item
               name="description"
-              label="Описание работы"
-              rules={[{ required: true, message: 'Введите описание работы' }]}
+              rules={[
+                {
+                  validator: (_, value: string) =>
+                    articleText(value || '', 'html')
+                      ? Promise.resolve()
+                      : Promise.reject(new Error('Введите описание работы')),
+                },
+              ]}
             >
-              <AppInput.TextArea
-                placeholder="Введите описание работы"
-                rows={6}
-                className={styles.descriptionTextarea}
+              <ArticleEditor
+                label="Описание работы"
+                placeholder="Опишите задание: абзацы, списки, заголовки и выделение текста сохранятся."
+                allowImages={false}
+                value=""
+                onChange={() => undefined}
               />
             </Form.Item>
 

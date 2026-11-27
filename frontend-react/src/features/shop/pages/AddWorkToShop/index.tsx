@@ -1,4 +1,5 @@
 import React from 'react';
+import { cleanArticleHtml } from '@/features/knowledge/components/articleContent';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Typography, message } from 'antd';
@@ -51,7 +52,8 @@ const AddWorkToShop: React.FC = () => {
     
     const apiData: CreateWorkPayload = {
       title: formData.title,
-      description: formData.description,
+      description: cleanArticleHtml(formData.description),
+      content_format: 'html',
       price: formData.price,
       subject: formData.subject,
       work_type: formData.workType,

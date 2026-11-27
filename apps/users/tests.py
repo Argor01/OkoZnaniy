@@ -131,7 +131,7 @@ class PartnerReferralFlowTests(APITestCase):
             role='admin',
         )
 
-    def test_referral_registration_creates_bonus_and_dashboard_stats(self):
+    def test_referral_registration_without_bonus_updates_dashboard_stats(self):
         response = self.client.post(reverse('user-list'), {
             'username': 'referred_client',
             'email': 'referred_client@example.com',
@@ -147,15 +147,14 @@ class PartnerReferralFlowTests(APITestCase):
 
         self.partner.refresh_from_db()
         self.assertEqual(self.partner.total_referrals, 1)
-        self.assertEqual(self.partner.total_earnings, Decimal('50.00'))
+        self.assertEqual(self.partner.total_earnings, Decimal('0.00'))
         self.assertEqual(self.partner.balance, Decimal('0.00'))
-        self.assertEqual(self.partner.pending_balance, Decimal('50.00'))
-        self.assertTrue(
+        self.assertEqual(self.partner.pending_balance, Decimal('0.00'))
+        self.assertFalse(
             PartnerEarning.objects.filter(
                 partner=self.partner,
                 referral=referred,
                 earning_type='registration',
-                amount=Decimal('50.00'),
             ).exists()
         )
 
@@ -163,7 +162,7 @@ class PartnerReferralFlowTests(APITestCase):
         dashboard = self.client.get(reverse('user-partner-dashboard'))
         self.assertEqual(dashboard.status_code, status.HTTP_200_OK)
         self.assertEqual(dashboard.data['partner_info']['total_referrals'], 1)
-        self.assertEqual(Decimal(str(dashboard.data['partner_info']['total_earnings'])), Decimal('50.00'))
+        self.assertEqual(Decimal(str(dashboard.data['partner_info']['total_earnings'])), Decimal('0.00'))
         self.assertEqual(dashboard.data['referrals'][0]['username'], 'referred_client')
 
     def test_completed_referred_client_order_creates_order_earning_once(self):
@@ -201,7 +200,7 @@ class PartnerReferralFlowTests(APITestCase):
         self.assertEqual(self.partner.active_referrals, 1)
         self.assertEqual(self.partner.total_earnings, Decimal('120.0000'))
         self.assertEqual(self.partner.balance, Decimal('0.00'))
-        self.assertEqual(self.partner.pending_balance, Decimal('170.00'))
+        self.assertEqual(self.partner.pending_balance, Decimal('120.00'))
 
     def test_referred_expert_orders_count_as_active_referral(self):
         client = User.objects.create_user(

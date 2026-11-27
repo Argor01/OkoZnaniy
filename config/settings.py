@@ -93,6 +93,7 @@ INSTALLED_APPS = [
     'apps.wallet',
     'apps.verification',
     'apps.regression_tests',
+    'vk_order_bot',
 ]
 
 MIDDLEWARE = [
@@ -512,6 +513,11 @@ TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN', '')
 VK_BOT_TOKEN = os.getenv('VK_BOT_TOKEN', '')
 VK_GROUP_ID = os.getenv('VK_GROUP_ID', '')
 VK_API_VERSION = os.getenv('VK_API_VERSION', '5.199')
+VK_ORDER_BOT_ENABLED = os.getenv('VK_ORDER_BOT_ENABLED', 'False') == 'True'
+VK_ORDER_BOT_TOKEN = os.getenv('VK_ORDER_BOT_TOKEN', '')
+VK_ORDER_BOT_GROUP_ID = os.getenv('VK_ORDER_BOT_GROUP_ID', '')
+VK_ORDER_BOT_SECRET_KEY = os.getenv('VK_ORDER_BOT_SECRET_KEY', '')
+VK_ORDER_BOT_SERVER_KEY = os.getenv('VK_ORDER_BOT_SERVER_KEY', '')
 
 # Support chat settings
 # ID пользователя технической поддержки (для исключения из обычных чатов)

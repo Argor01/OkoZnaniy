@@ -76,3 +76,9 @@
     display: inline-block;
   }
 }
+
+@media (max-width: 640px) {
+  .cookieConsent { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .content { flex-direction: row; align-items: center; gap: 10px; text-align: left; }
+  .text { font-size: 11.5px; line-height: 1.35; }
+}

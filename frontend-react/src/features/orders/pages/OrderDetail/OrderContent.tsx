@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { Typography, Spin, Tag } from 'antd';
 import {
   FileOutlined,
@@ -10,6 +10,8 @@ import {
   InboxOutlined,
   DeleteOutlined,
 } from '@ant-design/icons';
+import ArticleBody from '@/features/knowledge/components/ArticleBody';
+import { orderDescriptionHtml } from '@/features/orders/utils/description';
 import type { Order } from '@/features/orders/api/orders';
 import styles from '../OrderDetail.module.css';
 
@@ -28,6 +30,8 @@ interface OrderContentProps {
   onDrag: (e: React.DragEvent) => void;
   onDrop: (e: React.DragEvent) => void;
   onFileInput: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onTaskFileInput: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onTaskFileDrop: (e: React.DragEvent) => void;
   onDownloadFile: (file: any) => Promise<boolean> | boolean;
   onDeleteOrderFile: (file: any) => void;
   onDeliveredFilesResolved?: (ids: number[]) => void;
@@ -46,6 +50,8 @@ const OrderContent: React.FC<OrderContentProps> = ({
   onDrag,
   onDrop,
   onFileInput,
+  onTaskFileInput,
+  onTaskFileDrop,
   onDownloadFile,
   onDeleteOrderFile,
   onDeliveredFilesResolved,
@@ -130,20 +136,40 @@ const OrderContent: React.FC<OrderContentProps> = ({
       const createdAt = new Date(file?.created_at || 0).getTime();
       return latestTime - createdAt <= fallbackBatchWindowMs;
     });
-  }, [order?.files]);
+  }, [order?.files, (order as any).current_delivery_file_ids]);
+
+  // History is separate from the current delivery used by acceptance checks.
+  const historicalWorkFiles = useMemo(() => {
+    if (!Array.isArray(order?.files)) return [];
+    const currentIds = new Set(deliveredWorkFiles.map((file: any) => Number(file.id)));
+    return order.files
+      .filter((file: any) => {
+        const type = String(file?.file_type || '').toLowerCase();
+        const isWork = type === 'solution' || type === 'revision'
+          || String(file?.description || '').includes('chat_delivery_message_id:');
+        return isWork && !currentIds.has(Number(file.id));
+      })
+      .sort((a: any, b: any) => {
+        const timeA = new Date(a?.created_at || 0).getTime() || 0;
+        const timeB = new Date(b?.created_at || 0).getTime() || 0;
+        return timeB - timeA || Number(b.id) - Number(a.id);
+      });
+  }, [order?.files, deliveredWorkFiles]);
 
   const canUploadDeliveredWork = useMemo(() => {
     if (typeof availableActions?.can_upload_work === 'boolean') return availableActions.can_upload_work;
     if (!isOrderExpert) return false;
     if (order.status === 'in_progress' || order.status === 'revision') return true;
-    if (order.status === 'review' && deliveredWorkFiles.length === 0) return true;
+    if (order.status === 'review') return true;
     return false;
   }, [availableActions?.can_upload_work, deliveredWorkFiles.length, isOrderExpert, order.status]);
+
+  const canUploadTaskFiles = isOrderOwner && (availableActions?.can_upload_task_files
+    ?? !['completed', 'cancelled', 'canceled', 'done'].includes(order.status));
 
   const attachedOrderFiles = useMemo(() => {
     if (!Array.isArray(order?.files)) return [];
     const deliveredIds = new Set(deliveredWorkFiles.map((file: any) => Number(file?.id)));
-    const orderClientIdFromOrder = Number(order?.client?.id ?? (order as any)?.client_id ?? 0);
 
     return order.files.filter((file: any) => {
       if (deliveredIds.has(Number(file?.id))) return false;
@@ -151,9 +177,9 @@ const OrderContent: React.FC<OrderContentProps> = ({
       if (fileType !== 'task') return false;
       const description = String(file?.description || '').trim().toLowerCase();
       const isInitialTaskFile = description === 'файл задания' || description === '';
-      if (!isInitialTaskFile) return false;
-      const uploadedById = Number(file?.uploaded_by?.id ?? 0);
-      return orderClientIdFromOrder > 0 ? uploadedById === orderClientIdFromOrder : true;
+      // Delegated orders keep the real uploader (admin/director/partner).
+      // Task attachments belong to the order regardless of who uploaded them.
+      return isInitialTaskFile;
     });
   }, [order?.files, deliveredWorkFiles]);
 
@@ -199,7 +225,7 @@ const OrderContent: React.FC<OrderContentProps> = ({
       </div>
       <div className={styles.orderFileTileActions}>
         <DownloadOutlined className={styles.orderFileDownloadIcon} />
-        {canDeleteOrderFile(file) && (
+        {keyPrefix !== 'history' && canDeleteOrderFile(file) && (
           <DeleteOutlined
             className={styles.orderFileDeleteIcon}
             onClick={(e) => {
@@ -212,13 +238,56 @@ const OrderContent: React.FC<OrderContentProps> = ({
     </div>
   );
 
+  const renderUploadZone = (task: boolean) => (
+            <div
+              className={`${styles.uploadDropzone} ${dragActive ? styles.uploadDropzoneActive : ''}`}
+              onDragEnter={onDrag}
+              onDragLeave={onDrag}
+              onDragOver={onDrag}
+              onDrop={task ? onTaskFileDrop : onDrop}
+            >
+              <input
+                type="file"
+                id={task ? 'task-file-upload' : 'file-upload'}
+                multiple
+                className={styles.fileInput}
+                onChange={task ? onTaskFileInput : onFileInput}
+                disabled={uploadingFiles}
+                accept=".pdf,.doc,.docx,.txt,.rtf,.odt,.jpg,.jpeg,.png,.gif,.bmp,.svg,.zip,.rar,.7z,.ppt,.pptx,.xls,.xlsx,.csv,.dwg,.dxf,.cdr,.cdw,.bak"
+              />
+              <label htmlFor={task ? 'task-file-upload' : 'file-upload'} className={styles.uploadLabel}>
+                <div className={styles.uploadContent}>
+                  {uploadingFiles ? (
+                    <Spin size="large" />
+                  ) : (
+                    <>
+                      <InboxOutlined className={styles.uploadIcon} />
+                      <Text strong className={styles.uploadTitle}>
+                        {task ? 'Добавить файлы задания' : 'Добавить файлы готовой работы'}
+                      </Text>
+                      <Text type="secondary" className={styles.uploadSubtitle}>
+                        Можно выбрать несколько файлов сразу или перетащить их сюда
+                      </Text>
+                    </>
+                  )}
+                </div>
+              </label>
+            </div>
+  );
+
   return (
     <>
       <div className={styles.sectionBlock}>
         <Title level={4} className={styles.sectionTitle}>Описание заказа</Title>
-        <Paragraph className={styles.description}>
-          {order.description || 'Описание отсутствует'}
-        </Paragraph>
+        {order.description ? (
+          <ArticleBody
+            className={styles.description}
+            value={orderDescriptionHtml(order.description, order.content_format)}
+            format="html"
+          />
+        ) : (
+          <Paragraph className={styles.description}>Описание отсутствует</Paragraph>
+        )}
       </div>
 
       {isOrderOwner && order.client_note && order.client_note.trim() && (
@@ -232,9 +301,10 @@ const OrderContent: React.FC<OrderContentProps> = ({
         </div>
       )}
 
-      {attachedOrderFiles.length > 0 && (
+      {(attachedOrderFiles.length > 0 || canUploadTaskFiles) && (
         <div className={`${styles.orderFilesSection} ${styles.sectionBlock}`}>
           <Title level={4} className={styles.sectionTitle}>Файлы задания</Title>
+          {canUploadTaskFiles && renderUploadZone(true)}
           <div className={styles.orderFilesGrid}>
             {attachedOrderFiles.map((file: any, index: number) => renderFileTile(file, index, 'attached'))}
           </div>
@@ -244,42 +314,7 @@ const OrderContent: React.FC<OrderContentProps> = ({
       {canSeeDeliveredWorkBlock ? (
         <div className={`${styles.deliveredWorkSection} ${styles.sectionBlock}`}>
           <Title level={4} className={styles.sectionTitle}>Готовая работа</Title>
-          {canUploadDeliveredWork && (
-            <div
-              className={`${styles.uploadDropzone} ${dragActive ? styles.uploadDropzoneActive : ''}`}
-              onDragEnter={onDrag}
-              onDragLeave={onDrag}
-              onDragOver={onDrag}
-              onDrop={onDrop}
-            >
-              <input
-                type="file"
-                id="file-upload"
-                multiple
-                className={styles.fileInput}
-                onChange={onFileInput}
-                disabled={uploadingFiles}
-                accept=".pdf,.doc,.docx,.txt,.rtf,.odt,.jpg,.jpeg,.png,.gif,.bmp,.svg,.zip,.rar,.7z,.ppt,.pptx,.xls,.xlsx,.csv,.dwg,.dxf,.cdr,.cdw,.bak"
-              />
-              <label htmlFor="file-upload" className={styles.uploadLabel}>
-                <div className={styles.uploadContent}>
-                  {uploadingFiles ? (
-                    <Spin size="large" />
-                  ) : (
-                    <>
-                      <InboxOutlined className={styles.uploadIcon} />
-                      <Text strong className={styles.uploadTitle}>
-                        Перетащите файлы сюда или нажмите для загрузки
-                      </Text>
-                      <Text type="secondary" className={styles.uploadSubtitle}>
-                        Поддерживаются: PDF, DOC, DOCX, изображения, архивы и другие форматы
-                      </Text>
-                    </>
-                  )}
-                </div>
-              </label>
-            </div>
-          )}
+          {canUploadDeliveredWork && renderUploadZone(false)}
           {deliveredWorkFiles.length > 0 ? (
             <>
               <div className={styles.orderFilesGrid}>
@@ -298,6 +333,23 @@ const OrderContent: React.FC<OrderContentProps> = ({
           )}
         </div>
       ) : null}
+
+      {canSeeDeliveredWorkBlock && historicalWorkFiles.length > 0 && (
+        <section
+          className={`${styles.orderFilesSection} ${styles.sectionBlock}`}
+          aria-labelledby="order-file-history-title"
+        >
+          <Title level={4} id="order-file-history-title" className={styles.sectionTitle}>
+            История файлов
+          </Title>
+          <Paragraph type="secondary">
+            Предыдущие версии работы. Нажмите на файл, чтобы скачать.
+          </Paragraph>
+          <div className={styles.orderFilesGrid}>
+            {historicalWorkFiles.map((file: any, index: number) => renderFileTile(file, index, 'history'))}
+          </div>
+        </section>
+      )}
     </>
   );
 };

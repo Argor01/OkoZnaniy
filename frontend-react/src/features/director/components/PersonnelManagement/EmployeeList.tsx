@@ -189,6 +189,7 @@ const EmployeeList: React.FC = () => {
   const getRoleLabel = (role: string) => {
     const roleLabels: Record<string, string> = {
       admin: 'Администратор',
+      manager: 'Менеджер по партнёрам',
       director: 'Директор',
       partner: 'Партнёр',
       expert: 'Эксперт',
@@ -200,6 +201,7 @@ const EmployeeList: React.FC = () => {
   const getRoleColor = (role: string) => {
     const roleColors: Record<string, string> = {
       admin: 'red',
+      manager: 'cyan',
       director: 'purple',
       partner: 'purple',
       expert: 'green',
@@ -413,6 +415,7 @@ const EmployeeList: React.FC = () => {
           >
             <Option value="all">Все роли</Option>
             <Option value="admin">Администратор</Option>
+            <Option value="manager">Менеджер по партнёрам</Option>
             <Option value="director">Директор</Option>
             <Option value="partner">Партнёр</Option>
             <Option value="expert">Эксперт</Option>

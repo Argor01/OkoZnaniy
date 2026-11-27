@@ -1,3 +1,6 @@
+import ArticleEditor from '@/features/knowledge/components/ArticleEditor';
+import ArticleBody from '@/features/knowledge/components/ArticleBody';
+import { articleText, cleanArticleHtml } from '@/features/knowledge/components/articleContent';
 import React, { useState } from 'react';
 import {
   Typography,
@@ -261,7 +264,7 @@ export const KnowledgeBaseSection: React.FC = () => {
       message.error('Укажите название статьи');
       return;
     }
-    if (!formDescription.trim()) {
+    if (!articleText(formDescription, 'html').trim()) {
       message.error('Укажите описание');
       return;
     }
@@ -269,7 +272,8 @@ export const KnowledgeBaseSection: React.FC = () => {
     try {
       const formData = new FormData();
       formData.append('title', formTitle.trim());
-      formData.append('description', formDescription.trim());
+      formData.append('description', cleanArticleHtml(formDescription));
+      formData.append('content_format', 'html');
       if (formWorkType) formData.append('work_type', formWorkType);
       if (formSubject) formData.append('subject', formSubject);
       formFiles.forEach((f) => formData.append('files', f));
@@ -407,14 +411,7 @@ export const KnowledgeBaseSection: React.FC = () => {
               </Select>
             </div>
             <div>
-              <Text strong>Описание статьи *</Text>
-              <TextArea
-                rows={8}
-                placeholder="Напишите содержание..."
-                value={formDescription}
-                onChange={(e) => setFormDescription(e.target.value)}
-                style={{ marginTop: 4 }}
-              />
+              <ArticleEditor value={formDescription} onChange={setFormDescription} disabled={submitting} />
             </div>
             <div>
               <Text strong>Файлы</Text>
@@ -504,9 +501,7 @@ export const KnowledgeBaseSection: React.FC = () => {
             {articleDetail.work_type && <Tag color="purple">{articleDetail.work_type}</Tag>}
             {articleDetail.subject && <Tag color="green">{articleDetail.subject}</Tag>}
           </div>
-          <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8, fontSize: 15 }}>
-            {articleDetail.description}
-          </div>
+          <ArticleBody value={articleDetail.description} format={articleDetail.content_format} />
           {articleDetail.files && articleDetail.files.length > 0 && (
             <div style={{ marginTop: 24 }}>
               <Title level={5}><FileOutlined /> Файлы</Title>
@@ -604,9 +599,9 @@ export const KnowledgeBaseSection: React.FC = () => {
                   type="secondary"
                   className={`${styles.articleDesc} ${expandedArticles.has(article.id) ? '' : styles.articleDescClamped}`}
                 >
-                  {article.description}
+                  {articleText(article.description, article.content_format)}
                 </Text>
-                {(article.description?.length ?? 0) > 120 && (
+                {(articleText(article.description, article.content_format).length) > 120 && (
                   <Button
                     type="link"
                     size="small"

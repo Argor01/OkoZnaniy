@@ -16,6 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getNetProfit, getFinanceSummary, getIncomeDetail, getExpenseDetail } from '@/features/director/api/directorApi';
 import mobileStyles from '@/features/director/components/shared/MobileDatePicker.module.css';
 import styles from '@/features/director/DirectorDashboard.module.css';
+import reportStyles from './NetProfit.module.css';
 
 const { RangePicker } = DatePicker;
 
@@ -29,14 +30,15 @@ const NetProfit: React.FC = () => {
   const startDate = dateRange[0].format('YYYY-MM-DD');
   const endDate = dateRange[1].format('YYYY-MM-DD');
 
-  const { data: netProfitData, isLoading: profitLoading } = useQuery({
+  const { data: netProfitData, isLoading: profitLoading, isError: profitError, refetch: refreshProfit } = useQuery({
     queryKey: ['net-profit-real', startDate, endDate],
     queryFn: () => getNetProfit(startDate, endDate),
   });
 
-  const { data: summaryData, isLoading: summaryLoading } = useQuery({
+  const { data: summaryData, isLoading: summaryLoading, isError: summaryError, refetch: refreshSummary } = useQuery({
     queryKey: ['finance-summary', startDate, endDate],
     queryFn: () => getFinanceSummary(startDate, endDate),
+    refetchInterval: 60000,
   });
 
   const { data: incomeData, isLoading: incomeLoading } = useQuery({
@@ -60,6 +62,10 @@ const NetProfit: React.FC = () => {
   }, []);
 
   const isLoading = profitLoading || summaryLoading || incomeLoading || expenseLoading;
+  const reserves = summaryData?.reserves_snapshot;
+  const reserveTime = reserves?.as_of ? new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short',
+  }).format(new Date(reserves.as_of)) : null;
 
   const chartData = React.useMemo(() => {
     if (!netProfitData?.daily_data) return [];
@@ -108,7 +114,11 @@ const NetProfit: React.FC = () => {
   }
 
   return (
-    <div>
+    <div className={reportStyles.report}>
+      {(profitError || summaryError) && <Alert style={{ marginBottom: 16 }} type="error" showIcon
+        action={<Button onClick={() => { void refreshProfit(); void refreshSummary(); }}>Повторить</Button>}
+        message="Не удалось обновить финансовый отчёт"
+        description="Не загруженные показатели недоступны, а не равны нулю. Ранее загруженные значения могут быть устаревшими." />}
       <Card
         className={[
           'netProfitFiltersCard',
@@ -127,7 +137,7 @@ const NetProfit: React.FC = () => {
               format="DD.MM.YYYY"
               className={mobileStyles.mobileRangePicker}
               size="large"
-              getPopupContainer={(trigger) => trigger.parentElement || document.body}
+              popupClassName="director-finance-date-popup"
             />
             <Row gutter={[8, 8]} className={mobileStyles.quickSelectButtons}>
               <Col span={12}>
@@ -164,48 +174,70 @@ const NetProfit: React.FC = () => {
       </Card>
 
       <Row gutter={[isMobile ? 12 : 16, isMobile ? 12 : 16]} className={styles.netProfitStatsRow}>
-        <Col xs={24} sm={8}>
+        <Col xs={24} sm={12} lg={6}>
           <Card className={[isMobile ? 'netProfitStatCardMobile' : ''].filter(Boolean).join(' ')}>
             <Statistic
-              title="Комиссия платформы"
-              value={netProfitData?.income || 0}
+              title="Учтённая комиссия платформы"
+              value={netProfitData ? netProfitData.income : 'Недоступно'}
               prefix="₽"
               precision={2}
             />
           </Card>
         </Col>
-        <Col xs={24} sm={8}>
+        <Col xs={24} sm={12} lg={6}>
           <Card className={[isMobile ? 'netProfitStatCardMobile' : ''].filter(Boolean).join(' ')}>
             <Statistic
-              title="Выплаты экспертам"
-              value={netProfitData?.expert_payments || 0}
+              title="Разморожено экспертам"
+              value={netProfitData ? (netProfitData.expert_payments ?? 0) : 'Недоступно'}
               prefix="₽"
               precision={2}
               valueStyle={{ color: '#ff4d4f' }}
             />
           </Card>
         </Col>
-        <Col xs={24} sm={8}>
+        <Col xs={24} sm={12} lg={6}>
           <Card className={[isMobile ? 'netProfitStatCardMobile' : ''].filter(Boolean).join(' ')}>
             <Statistic
-              title="Чистая прибыль"
-              value={netProfitData?.total || 0}
+              title="Учтённая чистая прибыль"
+              value={netProfitData ? netProfitData.total : 'Недоступно'}
               prefix="₽"
               precision={2}
-              valueStyle={{ color: (netProfitData?.total || 0) >= 0 ? '#52c41a' : '#ff4d4f' }}
+              valueStyle={{ color: netProfitData ? (netProfitData.total >= 0 ? '#2f7a35' : '#d4380d') : undefined }}
             />
           </Card>
         </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <Card><Statistic title="Разморожено партнёрам" value={netProfitData ? (netProfitData.partner_payments ?? 0) : 'Недоступно'} precision={2} suffix="₽" /></Card>
+        </Col>
       </Row>
+      <Alert style={{ marginBottom: 16 }} type="info" showIcon
+        message="Пополнения кошельков — не прибыль платформы"
+        description="В прибыль входят учтённые комиссии платформы и ручные доходы за вычетом ручных расходов. Комиссия по заказу учитывается после разморозки расчёта. Суммы экспертов и партнёров показываются отдельно: повторно вычитать их из комиссии нельзя. Переводы на карты отражены в «Выплачено по заявкам»." />
+      <Card title="Текущие резервы — все периоды" style={{ marginBottom: 16 }}>
+        <p>Фактически замороженные суммы на кошельках сейчас. Календарь выше фильтрует операции, но не этот снимок. Резервы не включены в чистую прибыль.{reserveTime ? ` Снимок: ${reserveTime}, Москва.` : ''}</p>
+        <Row gutter={[16, 16]}>
+          {[
+            ['Комиссия платформы в резерве', reserves?.platform_frozen],
+            ['Начисления экспертам в резерве', reserves?.expert_frozen],
+            ['Начисления партнёрам в резерве', reserves?.partner_frozen],
+          ].map(([title, amount]) => <Col xs={24} md={8} key={String(title)}>
+            <Statistic title={title} value={amount === undefined ? 'Недоступно' : amount} precision={2} suffix="₽" />
+          </Col>)}
+        </Row>
+        {!!reserves?.other_frozen && <Alert style={{ marginTop: 16 }} type="warning" showIcon message={`Резервы прочих ролей: ${reserves.other_frozen.toLocaleString('ru-RU')} ₽. Требуется отдельная сверка.`} />}
+        {(reserves?.overdue_unreleased_count ?? 0) > 0 && <Alert style={{ marginTop: 16 }} type="warning" showIcon
+          message={`Просроченных разморозок: ${reserves.overdue_unreleased_count}`}
+          description={`Срок выплаты прошёл более 40 минут назад, расчёт не разморожен и заказ не заблокирован спором.${reserves.overdue_order_ids?.length ? ` Заказы: ${reserves.overdue_order_ids.map((id: number) => `№${id}`).join(', ')}.` : ''} Проверьте резерв и журнал выплат. Отчёт не начисляет деньги автоматически.`} />}
+      </Card>
 
       <Row gutter={[isMobile ? 12 : 16, isMobile ? 12 : 16]} className={styles.netProfitStatsRow}>
         <Col xs={24} sm={8}>
           <Card className={[isMobile ? 'netProfitStatCardMobile' : ''].filter(Boolean).join(' ')}>
             <Statistic
               title="Пополнения без возвратов выводов"
-              value={summaryData?.topups?.total || 0}
+              value={summaryData ? (summaryData.topups?.total ?? 0) : 'Недоступно'}
               prefix={<WalletOutlined />}
-              suffix={<span style={{ fontSize: 12, color: '#999' }}>({summaryData?.topups?.count || 0})</span>}
+              suffix={<span style={{ fontSize: 12, color: '#999' }}>({summaryData ? (summaryData.topups?.count ?? 0) : '—'})</span>}
               precision={2}
             />
           </Card>
@@ -214,9 +246,9 @@ const NetProfit: React.FC = () => {
           <Card className={[isMobile ? 'netProfitStatCardMobile' : ''].filter(Boolean).join(' ')}>
             <Statistic
               title="Выплачено по заявкам"
-              value={summaryData?.withdrawals?.total || 0}
+              value={summaryData ? (summaryData.withdrawals?.total ?? 0) : 'Недоступно'}
               prefix={<CreditCardOutlined />}
-              suffix={<span style={{ fontSize: 12, color: '#999' }}>({summaryData?.withdrawals?.count || 0})</span>}
+              suffix={<span style={{ fontSize: 12, color: '#999' }}>({summaryData ? (summaryData.withdrawals?.count ?? 0) : '—'})</span>}
               precision={2}
               valueStyle={{ color: '#ff4d4f' }}
             />
@@ -226,9 +258,9 @@ const NetProfit: React.FC = () => {
           <Card className={[isMobile ? 'netProfitStatCardMobile' : ''].filter(Boolean).join(' ')}>
             <Statistic
               title="Возвраты (арбитраж)"
-              value={summaryData?.refunds?.total || 0}
+              value={summaryData ? (summaryData.refunds?.total ?? 0) : 'Недоступно'}
               prefix={<RollbackOutlined />}
-              suffix={<span style={{ fontSize: 12, color: '#999' }}>({summaryData?.refunds?.count || 0})</span>}
+              suffix={<span style={{ fontSize: 12, color: '#999' }}>({summaryData ? (summaryData.refunds?.count ?? 0) : '—'})</span>}
               precision={2}
               valueStyle={{ color: '#ff4d4f' }}
             />
@@ -244,8 +276,8 @@ const NetProfit: React.FC = () => {
           ['Возвраты отклонённых выводов', summaryData?.withdrawal_returns],
         ].map(([title, metric]) => (
           <Col xs={24} sm={12} lg={6} key={String(title)}>
-            <Card><Statistic title={title} value={metric?.total ?? 0} precision={2} suffix="₽" />
-              <span>Операций: {metric?.count ?? 0}</span>
+            <Card><Statistic title={title} value={summaryData ? (metric?.total ?? 0) : 'Недоступно'} precision={2} suffix="₽" />
+              <span>Операций: {summaryData ? (metric?.count ?? 0) : '—'}</span>
             </Card>
           </Col>
         ))}
@@ -290,7 +322,7 @@ const NetProfit: React.FC = () => {
                 />
                 <YAxis 
                   fontSize={isMobile ? 10 : 12}
-                  tickFormatter={(value) => `${(value / 1000).toFixed(0)}k`}
+                  tickFormatter={(value) => Math.abs(value) >= 1000 ? `${(value / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}k` : value.toLocaleString('ru-RU')}
                 />
                 <Tooltip 
                   formatter={(value: number) => `${value.toLocaleString('ru-RU')} ₽`}
@@ -298,15 +330,15 @@ const NetProfit: React.FC = () => {
                 <Legend />
                 <Area type="monotone" dataKey="income" stroke="#52c41a" fill="#52c41a" fillOpacity={0.6} name="Доходы платформы" />
                 <Area type="monotone" dataKey="expense" stroke="#ff4d4f" fill="#ff4d4f" fillOpacity={0.6} name="Ручные расходы" />
-                <Area type="monotone" dataKey="expertPayouts" stroke="#fa8c16" fill="#fa8c16" fillOpacity={0.25} name="Выплаты экспертам" />
+                <Area type="monotone" dataKey="expertPayouts" stroke="#fa8c16" fill="#fa8c16" fillOpacity={0.25} name="Разморожено экспертам" />
                 <Area type="monotone" dataKey="profit" stroke="#1890ff" fill="#1890ff" fillOpacity={0.3} name="Прибыль" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         ) : (
-          <div style={{ textAlign: 'center', padding: '60px 20px', color: '#999' }}>
-            <p style={{ fontSize: 16, marginBottom: 8 }}>Нет данных за выбранный период</p>
-            <p style={{ fontSize: 14 }}>Данные появятся после завершения заказов</p>
+          <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--color-text-base, #2c2c2b)' }}>
+            <p style={{ fontSize: 16, marginBottom: 8 }}>{profitError ? 'График недоступен' : 'Нет данных за выбранный период'}</p>
+            <p style={{ fontSize: 14 }}>{profitError ? 'Не удалось загрузить операции.' : 'Учтённых операций за период нет.'}</p>
           </div>
         )}
       </Card>

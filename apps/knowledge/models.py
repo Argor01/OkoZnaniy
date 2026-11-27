@@ -15,6 +15,7 @@ class Article(models.Model):
 
     title = models.CharField('Название статьи', max_length=300)
     description = models.TextField('Описание статьи')
+    content_format = models.CharField('Формат статьи', max_length=10, choices=[('plain', 'Обычный текст'), ('html', 'Форматированный текст')], default='plain', db_default='plain')
     work_type = models.CharField('Тип работы', max_length=200, blank=True, default='')
     subject = models.CharField('Предмет', max_length=200, blank=True, default='')
     author = models.ForeignKey(
@@ -129,6 +130,7 @@ class ArticleDeletion(models.Model):
 
     article_title = models.CharField('Название статьи', max_length=300)
     article_description = models.TextField('Описание статьи', blank=True, default='')
+    article_content_format = models.CharField('Формат статьи', max_length=10, choices=[('plain', 'Обычный текст'), ('html', 'Форматированный текст')], default='plain', db_default='plain')
     article_work_type = models.CharField('Тип работы', max_length=200, blank=True, default='')
     article_subject = models.CharField('Предмет', max_length=200, blank=True, default='')
     author = models.ForeignKey(

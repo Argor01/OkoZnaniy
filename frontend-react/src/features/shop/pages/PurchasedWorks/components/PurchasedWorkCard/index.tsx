@@ -2,6 +2,8 @@
 import React from 'react';
 import { Tag, Space, Typography, Rate, Badge, Tooltip, Modal } from 'antd';
 import { EyeOutlined, DownloadOutlined, CheckOutlined, CalendarOutlined, WarningOutlined } from '@ant-design/icons';
+import ArticleBody from '@/features/knowledge/components/ArticleBody';
+import { shopDescriptionHtml } from '@/features/shop/utils/description';
 import { PurchasedWork } from '@/features/shop/types';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppButton } from '@/components/ui/AppButton';
@@ -96,9 +98,13 @@ const PurchasedWorkCard: React.FC<PurchasedWorkCardProps> = ({
         {work.title}
       </Title>
 
-      <Text type="secondary" className={styles.description}>
-        {work.description}
-      </Text>
+      {work.description && (
+        <ArticleBody
+          className={styles.description}
+          value={shopDescriptionHtml(work.description, work.content_format)}
+          format="html"
+        />
+      )}
 
       <div className={styles.purchaseInfo}>
         <Space direction="vertical" size={2} className={styles.fullWidth}>

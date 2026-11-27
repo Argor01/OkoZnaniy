@@ -69,9 +69,8 @@ class PaymentViewSet(viewsets.ModelViewSet):
                         **(payment.metadata or {}), 'receipt_email': receipt_email,
                     }
                     payment.save(update_fields=['metadata'])
-                    if not (request.user.email or '').strip():
-                        request.user.email = receipt_email
-                        request.user.save(update_fields=['email'])
+                    from apps.users.receipt_email import remember_receipt_email
+                    remember_receipt_email(request.user, receipt_email)
             payment_link = PaymentService.get_payment_link(payment)
         except ReceiptContactRequired as e:
             # Интерфейс по этому коду покажет поле почты и повторит оплату.

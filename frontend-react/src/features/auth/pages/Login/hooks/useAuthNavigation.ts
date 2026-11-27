@@ -25,6 +25,9 @@ export function useAuthNavigation() {
       case 'expert':
         navigate(ROUTES.expert.root);
         break;
+      case 'manager':
+        navigate(ROUTES.manager.root);
+        break;
       case 'partner':
         navigate(ROUTES.partner.root);
         break;

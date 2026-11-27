@@ -20,6 +20,7 @@ import { legalRoutes } from './legalRoutes';
 const ImprovementsSurveyPage = lazy(() => import('@/features/improvements/pages/ImprovementsSurveyPage'));
 const PaymentResult = lazy(() => import('@/features/payments/pages/PaymentResult'));
 const AccountSecurity = lazy(() => import('@/features/auth/pages/AccountSecurity'));
+const ManagerDashboard = lazy(() => import('@/features/manager/pages/ManagerDashboard'));
 const NotFound = lazy(() => import('@/features/common/pages/NotFound'));
 
 export const AppRoutes: React.FC = () => {
@@ -33,6 +34,7 @@ export const AppRoutes: React.FC = () => {
       {expertRoutes}
       {orderRoutes}
       {partnerRoutes}
+      <Route path={ROUTES.manager.root} element={<ProtectedRoute><ManagerDashboard /></ProtectedRoute>} />
 
       {/* Admin Routes */}
       {adminRoutes}

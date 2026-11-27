@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal, Form, Input, Upload, message, InputNumber as AntInputNumber } from 'antd';
 import { UserOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { UserProfile } from '../types';
 import SkillsSelect from '../components/inputs/SkillsSelectNew';
 import { useUserUpdate } from '@/hooks/useUserUpdate';
 import styles from './ProfileModal.module.css';
+import PasswordSecuritySection from '@/features/auth/components/PasswordSecuritySection';
 
 const TEXT = {
   title: '\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0444\u0438\u043b\u044c',
@@ -376,6 +377,10 @@ const ProfileModal: React.FC<ProfileModalProps> = ({ visible, onClose, profile, 
           </>
         )}
       </Form>
+
+      <div className={styles.profileModalSecuritySection}>
+        <PasswordSecuritySection embedded />
+      </div>
     </Modal>
   );
 };

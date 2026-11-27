@@ -118,6 +118,31 @@
   font-family: 'Jost-SemiBold', sans-serif;
 }
 
+.workCardDescription {
+  color: var(--text-secondary, #6b7280);
+  font-size: 14px;
+  line-height: 1.5;
+  margin-bottom: 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.workCardDescription.workCardDescription :global(p),
+.workCardDescription.workCardDescription :global(div),
+.workCardDescription.workCardDescription :global(h2),
+.workCardDescription.workCardDescription :global(h3),
+.workCardDescription.workCardDescription :global(ul),
+.workCardDescription.workCardDescription :global(ol),
+.workCardDescription.workCardDescription :global(blockquote) {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+
 .workCardMeta {
   display: flex;
   justify-content: space-between;

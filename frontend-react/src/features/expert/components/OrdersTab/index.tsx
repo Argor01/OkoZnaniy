@@ -3,6 +3,8 @@ import { Typography, Tag, Space, Empty, Spin, Radio, Tooltip, message, Popconfir
 import { ClockCircleOutlined, UserOutlined, FilterOutlined, ShareAltOutlined, DeleteOutlined, FileOutlined, FilePdfOutlined, FileWordOutlined, FileImageOutlined, FileZipOutlined, DownloadOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import ArticleBody from '@/features/knowledge/components/ArticleBody';
+import { orderDescriptionHtml } from '@/features/orders/utils/description';
 import { ordersApi } from '@/features/orders/api/orders';
 import { authApi } from '@/features/auth/api/auth';
 import { ORDER_STATUS_COLORS, ORDER_STATUS_LABELS } from '@/utils/constants';
@@ -367,12 +369,11 @@ const OrdersTab: React.FC<OrdersTabProps> = ({ isMobile }) => {
                 </Space>
 
                 {order.description && (
-                  <Paragraph 
-                    ellipsis={{ rows: 2 }}
+                  <ArticleBody
                     className={styles.orderDescription}
-                  >
-                    {order.description}
-                  </Paragraph>
+                    value={orderDescriptionHtml(order.description, order.content_format)}
+                    format="html"
+                  />
                 )}
 
                 {order.files && order.files.length > 0 && (
