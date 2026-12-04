@@ -23,7 +23,7 @@ export type WalletTransaction = {
     | 'hold' | 'release' | 'payout' | 'commission' | 'refund'
     | 'topup' | 'withdrawal' | 'purchase' | 'partner_payout' | 'clawback' | 'escrow_credit';
   type_display: string;
-  direction: 'in' | 'out';
+  direction: 'in' | 'out' | 'neutral';
   description: string;
   order_id: number | null;
   balance_after: string | null;

@@ -95,7 +95,7 @@ const getNotificationIcon = (type: string) => {
 
 
 const getNotificationCategory = (type: string): string => {
-  if (['new_order', 'new_bid', 'order_taken', 'order_assigned', 'order_completed', 'status_changed', 'expert_violation'].includes(type)) {
+  if (['new_order', 'new_bid', 'order_taken', 'order_assigned', 'order_completed', 'status_changed', 'order_updated', 'expert_violation'].includes(type)) {
     return 'orders';
   }
   if (['review_received', 'new_rating', 'rating_milestone', 'review_request', 'review_reply', 'review_appeal'].includes(type)) {
@@ -162,7 +162,7 @@ const resolveNotificationTarget = (notification: Notification): string | null =>
   if (notification.related_object_type === 'chat') return '/messages';
 
   if (
-    ['new_bid', 'new_order', 'order_taken', 'order_assigned', 'status_changed', 'order_completed', 'payment_received', 'deadline_soon', 'expert_violation'].includes(notification.type)
+    ['new_bid', 'new_order', 'order_taken', 'order_assigned', 'status_changed', 'order_updated', 'order_completed', 'payment_received', 'deadline_soon', 'expert_violation'].includes(notification.type)
   ) {
     return '/orders-feed';
   }

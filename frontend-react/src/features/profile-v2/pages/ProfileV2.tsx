@@ -420,7 +420,9 @@ const ProfileV2: React.FC = () => {
             ) : (
               <div className={styles.list}>
                 {txs.slice(0, 6).map((t: any) => {
-                  const m = txMeta(t.type);
+                  const m = t.direction === 'neutral'
+                    ? { sign: '', tone: 'neutral', label: t.type_display }
+                    : txMeta(t.type);
                   return (
                     <div className={styles.txRow} key={t.id}>
                       <div className={`${styles.txIcon} ${styles[`txIcon_${m.tone}`]}`}>{m.sign}</div>

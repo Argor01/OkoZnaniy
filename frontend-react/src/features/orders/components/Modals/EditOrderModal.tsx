@@ -64,7 +64,7 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
   const canManageFiles = Boolean(canEditFiles());
 
   function canEditFiles() {
-    return order && (!order.expert || order.status === 'new')
+    return order && order.available_actions?.can_edit
       && order.available_actions?.can_upload_task_files !== false;
   }
 
@@ -83,8 +83,8 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
     setSubmitLocked(false);
   };
 
-  // Проверка: можно ли редактировать заказ (только если нет эксперта или статус 'new')
-  const canEdit = order && (!order.expert || order.status === 'new');
+  const canEdit = Boolean(order?.available_actions?.can_edit);
+  const priceLocked = Boolean(order?.expert);
 
   // Загрузка данных предмета и типа работы
   const {data: subjects = []} = useSortedSubjects();
@@ -194,7 +194,7 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
     if (!order || !canEdit || submitGuardRef.current) return;
 
     // Validate budget for fixed price
-    if (values.price_type === 'fixed' && (!values.budget || Number(values.budget) <= 0)) {
+    if (!priceLocked && values.price_type === 'fixed' && (!values.budget || Number(values.budget) <= 0)) {
       message.error('Для фиксированной цены укажите стоимость');
       return;
     }
@@ -217,9 +217,16 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
         work_type_id: values.work_type,
         price_type: values.price_type,
         budget: values.price_type === 'fixed' && values.budget ? String(values.budget) : null,
-        client_note: values.client_note || undefined,
+        client_note: values.client_note || '',
       };
 
+      if (dayjs(order.deadline).isSame(deadlineWithTime, 'minute')) {
+        delete orderData.deadline;
+      }
+      if (priceLocked) {
+        delete orderData.price_type;
+        delete orderData.budget;
+      }
       await updateOrderMutation.mutateAsync({ orderId: order.id, data: orderData });
 
       await queryClient.invalidateQueries({ queryKey: ['order', String(order.id)] });
@@ -274,9 +281,15 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
         {!canEdit && (
           <div className={styles.editDisabledWarning}>
             <Typography.Text type="warning" strong>
-              Редактирование недоступно: заказ уже взят в работу экспертом
+              Редактирование недоступно для текущего состояния заказа
             </Typography.Text>
           </div>
+        )}
+
+        {priceLocked && canEdit && (
+          <Typography.Paragraph type="secondary">
+            Исполнитель получит уведомление об изменении задания. Согласованная стоимость сохраняется.
+          </Typography.Paragraph>
         )}
 
         <Form
@@ -388,7 +401,7 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
                         if (!value) return Promise.resolve();
                         const now = dayjs();
                         const selectedDateTime = value.hour(deadlineTime.hours).minute(deadlineTime.minutes);
-                        if (selectedDateTime.isAfter(now)) return Promise.resolve();
+                        if (selectedDateTime.isAfter(now) || selectedDateTime.isSame(dayjs(order.deadline), 'minute')) return Promise.resolve();
                         return Promise.reject(new Error('Выберите дату и время позже текущего'));
                       },
                     },
@@ -477,6 +490,7 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
               rules={[{ required: true, message: 'Выберите тип цены' }]}
             >
               <AppSelect
+                disabled={priceLocked}
                 placeholder="Тип цены"
                 className={styles.selectField}
                 getPopupContainer={() => document.body}
@@ -509,6 +523,7 @@ const EditOrderModal: React.FC<EditOrderModalProps> = ({
                     ]}
                   >
                     <AppInput.Number
+                      disabled={priceLocked}
                       placeholder="Стоимость"
                       min={1}
                       className={`${styles.priceInput} ${styles.fullWidth}`}

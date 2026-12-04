@@ -666,3 +666,6 @@
   background: #fff;
   padding: 12px;
 }
+
+.txNeutral { background: var(--w-soft); color: var(--w-muted); }
+.amtNeutral { color: var(--w-muted); }

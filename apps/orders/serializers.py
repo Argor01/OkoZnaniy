@@ -305,13 +305,13 @@ class OrderSerializer(serializers.ModelSerializer):
             data.pop('content_format', None)
 
         # Проверяем, что указан либо предмет из списка, либо произвольный предмет
-        if not data.get('subject') and not data.get('custom_subject'):
+        if not data.get('subject', getattr(self.instance, 'subject', None)) and not data.get('custom_subject', getattr(self.instance, 'custom_subject', '')):
             raise serializers.ValidationError({
                 'subject_id': 'Укажите предмет из списка или введите произвольный предмет'
             })
         
         # Проверяем, что указан либо тип работы из списка, либо произвольный тип
-        if not data.get('work_type') and not data.get('custom_work_type'):
+        if not data.get('work_type', getattr(self.instance, 'work_type', None)) and not data.get('custom_work_type', getattr(self.instance, 'custom_work_type', '')):
             raise serializers.ValidationError({
                 'work_type_id': 'Укажите тип работы из списка или введите произвольный тип'
             })
@@ -332,27 +332,28 @@ class OrderSerializer(serializers.ModelSerializer):
         
         # Проверяем дедлайн
         if data.get('deadline'):
-            if data['deadline'] <= timezone.now():
+            if data['deadline'] <= timezone.now() and data['deadline'] != getattr(self.instance, 'deadline', None):
                 raise serializers.ValidationError({
                     'deadline': 'Дедлайн не может быть в прошлом'
                 })
         
         # Проверяем цену
-        budget = data.get('budget')
-        price_type = data.get('price_type') or 'fixed'
-        # Конвертируем пустую строку в None
-        if budget == '' or budget is None:
-            data['budget'] = None
-        if price_type == 'fixed' and data['budget'] is None:
+        budget = data.get('budget', getattr(self.instance, 'budget', None))
+        price_type = data.get('price_type', getattr(self.instance, 'price_type', 'fixed'))
+        if budget == '':
+            budget = None
+            if 'budget' in data:
+                data['budget'] = None
+        if price_type == 'fixed' and budget is None:
             raise serializers.ValidationError({
                 'budget': 'Укажите стоимость заказа'
             })
-        if data['budget'] is not None:
-            if data['budget'] <= 0:
+        if budget is not None:
+            if budget <= 0:
                 raise serializers.ValidationError({
                     'budget': 'Цена должна быть больше 0'
                 })
-            if data['budget'] > MAX_ORDER_BUDGET:
+            if budget > MAX_ORDER_BUDGET:
                 raise serializers.ValidationError({
                     'budget': f'Цена не может превышать {MAX_ORDER_BUDGET:,.2f}'.replace(',', ' ')
                 })

@@ -1437,7 +1437,14 @@ class ComplaintViewSet(viewsets.ModelViewSet):
         if existing is not None:
             return existing
 
-        reason_titles = dict(getattr(complaint.__class__, 'COMPLAINT_TYPES', ()) or ())
+        # Preserve the client's request independently of the eventual decision.
+        percentage = Decimal('0')
+        if complaint.financial_requirement != 'no_refund':
+            percentage = complaint.refund_percent if complaint.refund_percent is not None else Decimal('100')
+        refund_type = 'none' if percentage == 0 else ('full' if percentage >= 100 else 'partial')
+        order_amount = order.final_price if order.final_price is not None else order.budget
+        requested_amount = money(Decimal(str(order_amount or 0)) * percentage / Decimal('100'))
+        reason_titles = dict(Complaint.COMPLAINT_TYPE_CHOICES)
         subject = reason_titles.get(complaint.complaint_type) or 'Претензия по заказу'
         case = ArbitrationCase.objects.create(
             plaintiff=complaint.plaintiff,
@@ -1446,6 +1453,10 @@ class ComplaintViewSet(viewsets.ModelViewSet):
             reason=complaint.complaint_type or 'other',
             subject=f'{subject}: {order.title}'[:255],
             description=complaint.description or '',
+            refund_type=refund_type,
+            requested_refund_percentage=percentage,
+            requested_refund_amount=requested_amount,
+            deadline_relevant=complaint.is_order_relevant,
             status='submitted',
             submitted_at=timezone.now(),
         )

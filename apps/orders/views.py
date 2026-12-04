@@ -251,6 +251,48 @@ class OrderViewSet(viewsets.ModelViewSet):
     serializer_class = OrderSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        accessible = self.get_object()
+        order = Order.objects.select_for_update().get(pk=accessible.pk)
+        if not OrderActionService.for_user(order, request.user)['can_edit']:
+            raise PermissionDenied('Редактировать можно только свой активный заказ, не замороженный претензией.')
+        allowed = {
+            'title', 'description', 'content_format', 'deadline', 'subject_id', 'topic_id',
+            'work_type_id', 'complexity_id', 'custom_topic', 'custom_subject',
+            'custom_work_type', 'additional_requirements', 'client_note', 'budget', 'price_type',
+        }
+        from rest_framework.exceptions import ValidationError
+        unsupported = set(request.data) - allowed
+        if unsupported:
+            raise ValidationError({key: 'Это поле нельзя изменять через редактирование заказа.' for key in unsupported})
+        serializer = self.get_serializer(order, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        if order.expert_id:
+            for field in ('budget', 'price_type'):
+                if field in serializer.validated_data:
+                    value = serializer.validated_data[field]
+                    current = getattr(order, field)
+                    equal = value == current
+                    if field == 'budget' and value is not None and current is not None:
+                        equal = money(value) == money(current)
+                    if not equal:
+                        raise ValidationError({field: 'После назначения исполнителя согласованную цену менять нельзя.'})
+        labels = {
+            'title': 'Название', 'description': 'Описание', 'content_format': 'Формат описания',
+            'deadline': 'Срок сдачи', 'subject': 'Предмет', 'topic': 'Тема',
+            'work_type': 'Тип работы', 'complexity': 'Сложность', 'custom_topic': 'Тема',
+            'custom_subject': 'Предмет', 'custom_work_type': 'Тип работы',
+            'additional_requirements': 'Дополнительные требования',
+        }
+        changed = list(dict.fromkeys(label for field, label in labels.items()
+            if field in serializer.validated_data and getattr(order, field) != serializer.validated_data[field]))
+        serializer.save()
+        if changed and order.expert_id:
+            NotificationService.notify_order_updated(order, changed)
+        return Response(serializer.data)
+
     def perform_destroy(self, instance):
         """Запрещаем удаление заказов, которые уже в работе.
         Завершённые заказы с финансовыми транзакциями удалять нельзя —
@@ -1594,6 +1636,8 @@ class OrderFileViewSet(viewsets.ModelViewSet):
         file_type = str(instance.file_type or '').lower()
         description = str(instance.description or '')
         was_delivered_work = file_type in ['solution', 'revision'] or 'chat_delivery_message_id:' in description
+        if file_type == 'task' and user.id == order.client_id and not OrderActionService.for_user(order, user)['can_edit']:
+            raise PermissionDenied('Изменение файлов недоступно для текущего состояния заказа.')
         can_delete = (
             user.is_staff
             or instance.uploaded_by_id == user.id
@@ -1623,6 +1667,9 @@ class OrderFileViewSet(viewsets.ModelViewSet):
                         'file_name': storage_name,
                     },
                 )
+
+        if file_type == 'task' and user.id == order.client_id and order.expert_id:
+            safe_call(NotificationService.notify_order_updated, order, ['Файлы задания (удаление)'])
 
         if was_delivered_work and order.status == 'review':
             has_delivered_files = OrderFile.objects.filter(order=order).filter(

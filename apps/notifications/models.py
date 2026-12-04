@@ -10,6 +10,7 @@ class NotificationType(models.TextChoices):
     ORDER_ASSIGNED = 'order_assigned', 'Заказ назначен'
     FILE_UPLOADED = 'file_uploaded', 'Загружен файл'
     NEW_COMMENT = 'new_comment', 'Новый комментарий'
+    ORDER_UPDATED = 'order_updated', 'Заказ изменён'
     STATUS_CHANGED = 'status_changed', 'Изменен статус'
     DEADLINE_SOON = 'deadline_soon', 'Скоро дедлайн'
     DOCUMENT_VERIFIED = 'document_verified', 'Документ проверен'

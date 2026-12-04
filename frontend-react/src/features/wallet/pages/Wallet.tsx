@@ -226,8 +226,8 @@ export default function Wallet() {
           <div className={styles.txList}>
             {filteredTx.map((t) => (
               <div key={t.id} className={styles.txRow}>
-                <div className={`${styles.txIcon} ${t.direction === 'in' ? styles.txIn : styles.txOut}`}>
-                  {t.direction === 'in' ? <ArrowDownOutlined /> : <ArrowUpOutlined />}
+                <div className={`${styles.txIcon} ${t.direction === 'neutral' ? styles.txNeutral : t.direction === 'in' ? styles.txIn : styles.txOut}`}>
+                  {t.direction === 'neutral' ? '↔' : t.direction === 'in' ? <ArrowDownOutlined /> : <ArrowUpOutlined />}
                 </div>
                 <div className={styles.txMain}>
                   <div className={styles.txTitle}>{t.description || t.type_display}</div>
@@ -237,8 +237,8 @@ export default function Wallet() {
                     {t.order_id && <a className={styles.txOrder} href={`/orders/${t.order_id}`}>Заказ #{t.order_id}</a>}
                   </div>
                 </div>
-                <div className={`${styles.txAmount} ${t.direction === 'in' ? styles.amtIn : styles.amtOut}`}>
-                  {t.direction === 'in' ? '+' : '−'} {formatMoney(t.amount)} ₽
+                <div className={`${styles.txAmount} ${t.direction === 'neutral' ? styles.amtNeutral : t.direction === 'in' ? styles.amtIn : styles.amtOut}`}>
+                  {t.direction === 'neutral' ? '' : t.direction === 'in' ? '+' : '−'} {formatMoney(t.amount)} ₽
                 </div>
               </div>
             ))}

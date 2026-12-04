@@ -20,7 +20,8 @@ class WalletStatsSerializer(serializers.Serializer):
 
 
 class WalletTransactionSerializer(serializers.ModelSerializer):
-    type_display = serializers.CharField(source='get_type_display', read_only=True)
+    type_display = serializers.SerializerMethodField()
+    description = serializers.SerializerMethodField()
     direction = serializers.SerializerMethodField()
     order_id = serializers.IntegerField(read_only=True)
 
@@ -31,7 +32,31 @@ class WalletTransactionSerializer(serializers.ModelSerializer):
             'description', 'order_id', 'balance_after', 'timestamp',
         ]
 
+    def _is_reserve_transfer(self, obj):
+        if obj.type != 'release' or obj.balance_after is None:
+            return False
+        if not hasattr(obj, '_wallet_reserve_transfer'):
+            previous = Transaction.objects.filter(
+                user_id=obj.user_id, pk__lt=obj.pk,
+            ).order_by('-pk').values_list('balance_after', flat=True).first()
+            obj._wallet_reserve_transfer = previous is not None and previous == obj.balance_after
+        return obj._wallet_reserve_transfer
+
+    def get_type_display(self, obj):
+        if self._is_reserve_transfer(obj):
+            return 'Передано исполнителю из резерва'
+        return obj.get_type_display()
+
+    def get_description(self, obj):
+        if self._is_reserve_transfer(obj):
+            return 'Передано исполнителю из резерва. Баланс не изменился.' + (
+                f' {obj.description}' if obj.description else ''
+            )
+        return obj.description
+
     def get_direction(self, obj) -> str:
+        if self._is_reserve_transfer(obj):
+            return 'neutral'
         income = {'topup', 'payout', 'refund', 'partner_payout', 'commission', 'escrow_credit'}
         return 'in' if obj.type in income else 'out'
 

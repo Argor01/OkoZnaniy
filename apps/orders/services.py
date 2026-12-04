@@ -17,6 +17,7 @@ class OrderActionService:
     CLIENT_REVIEW_STATUSES = {'review'}
     EXPERT_WORK_STATUSES = {'in_progress', 'revision'}
     CLOSED_STATUSES = {'completed', 'cancelled', 'canceled', 'done'}
+    EDITABLE_STATUSES = {'waiting_payment', 'new', 'awaiting_expert_acceptance', 'in_progress', 'revision', 'review', 'download'}
 
     @staticmethod
     def _is_contact_banned(user) -> bool:
@@ -70,14 +71,14 @@ class OrderActionService:
         )
         return {
             'can_view': is_authenticated and (is_staff or is_client or is_expert or is_available_order or role == 'client'),
-            'can_edit': is_client and order.status == 'new' and not order.expert_id and not is_contact_banned,
+            'can_edit': is_client and order.status in cls.EDITABLE_STATUSES and not getattr(order, 'is_frozen', False) and not is_contact_banned,
             'can_delete': is_client and order.status in ('new', 'completed') and not is_contact_banned,
             'can_bid': role == 'expert' and is_available_order and not is_client and not has_active_bid and not is_contact_banned,
             'can_cancel_bid': role == 'expert' and bool(user_bid) and user_bid.status == BidStatus.ACTIVE and order.status == 'new' and not is_contact_banned,
             'can_accept_bid': (is_client or is_staff) and order.status in ('new', 'awaiting_expert_acceptance') and not is_contact_banned,
             'can_accept_assignment': is_invited_expert and order.status == 'awaiting_expert_acceptance' and not is_contact_banned,
             'can_decline_assignment': is_invited_expert and order.status == 'awaiting_expert_acceptance' and not is_contact_banned,
-            'can_upload_task_files': is_client and not is_closed and not is_contact_banned,
+            'can_upload_task_files': is_client and order.status in cls.EDITABLE_STATUSES and not getattr(order, 'is_frozen', False) and not is_contact_banned,
             'can_upload_work': is_expert and not is_contact_banned and (order.status == 'review' or (order.status in cls.EXPERT_WORK_STATUSES and not deadline_is_overdue)),
             'can_submit_work': is_expert and order.status in {'in_progress', 'revision'} and not deadline_is_overdue and not is_contact_banned,
             'can_approve_work': is_client and order.status in cls.CLIENT_REVIEW_STATUSES and not is_contact_banned,

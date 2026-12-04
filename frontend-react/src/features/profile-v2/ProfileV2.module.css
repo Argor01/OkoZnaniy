@@ -530,3 +530,6 @@
 .settingsRow :global(.anticon) { font-size: 18px; color: var(--p-primary); }
 .settingsLabel { font-size: 12px; color: var(--p-muted); }
 .settingsValue { font-weight: 600; font-size: 15px; }
+
+.txIcon_neutral { background: rgba(128,128,128,.1); color: #64748b; }
+.txAmount_neutral { color: #64748b; }

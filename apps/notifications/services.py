@@ -18,7 +18,7 @@ class NotificationService:
 
     @staticmethod
     @transaction.atomic
-    def create_notification(recipient, type, title, message, related_object_id=None, related_object_type=None, expires_in=None, data=None):
+    def create_notification(recipient, type, title, message, related_object_id=None, related_object_type=None, expires_in=None, data=None, deduplicate=True):
         payload = data or {}
         now = timezone.now()
         duplicate = (
@@ -36,7 +36,7 @@ class NotificationService:
             .order_by('-created_at')
             .first()
         )
-        if duplicate:
+        if duplicate and deduplicate:
             update_fields = ['created_at', 'data']
             duplicate.created_at = now
             duplicate.data = {**(duplicate.data or {}), **payload}
@@ -192,6 +192,22 @@ class NotificationService:
                     related_object_id=order.id,
                     related_object_type='order'
                 )
+
+    @staticmethod
+    def notify_order_updated(order, changed_fields):
+        if not order.expert_id or not changed_fields:
+            return
+        return NotificationService.create_notification(
+            recipient=order.expert,
+            type=NotificationType.ORDER_UPDATED,
+            title='Заказ изменён',
+            message=f'Заказчик изменил заказ №{order.id} «{order.title}». Изменено: {", ".join(changed_fields)}. Откройте заказ, чтобы ознакомиться с изменениями.',
+            related_object_id=order.id,
+            related_object_type='order',
+            deduplicate=False,
+            data={'order_id': order.id, 'changed_fields': changed_fields,
+                  'updated_at': order.updated_at.isoformat()},
+        )
 
     @staticmethod
     def notify_status_changed(order, old_status):
